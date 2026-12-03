@@ -2,7 +2,7 @@
 
 app: DAC2627_RGJCA
 solucao: DAC2627
-versao: 1.3.0
+versao: 1.10.0
 
 # Ordem dos ecrãs na app e nos blocos de colagem (build/colar/TODOS_OS_ECRAS.yaml)
 ecras:
@@ -16,6 +16,14 @@ ecras:
   - scrL3Publicacao
   - scrL4Pedidos
   - scrL4Complemento
+  - scrL4Entrar
+  - scrL4Conta
+
+# Ecrãs que saíram da app: o ORDEM.md pede para os eliminar, se ainda lá estiverem.
+# Na v1.7.0 o Melhoramento e a Revisão passaram a modos do scrL4Pedidos (m009).
+retirados:
+  - scrL4Melhoramento
+  - scrL4Revisao
 
 # Fontes de dados que a app usa. Os .yaml dos ecrãs referem-nas pelo nome mas não as trazem:
 # têm de estar no painel Dados antes de colar (build/colar/ORDEM.md, passo 1).
@@ -34,9 +42,27 @@ fontes:
     tipo: Tabela Dataverse
     conjunto: dac_pedidos
     nota: Tabela Pedido, nome lógico dac_pedido.
+    # uma coluna de cada versão: se a definição da tabela na app não as tiver, o ORDEM.md pede Atualizar
+    colunas: [dac_tratamento, dac_registadopor]
   - nome: JSONPlaceholderDAC
     tipo: Conector personalizado
     nota: Usar a ligação existente do conector da solução DAC2627 (não o Defaulttitle do Lab 3).
+  - nome: DAC2627_Pedido_Reprocessar
+    tipo: Fluxo Power Automate
+    nota: Fluxo instantâneo da Ficha 04 · Melhoramento (gatilho Power Apps V2, entrada PedidoId).
+  - nome: Utilizadores
+    tipo: Tabela Dataverse
+    conjunto: dac_utilizadors
+    nota: Tabela Utilizador (dac_utilizador) da Ficha 04 · Revisão. Na pesquisa aparece como Utilizadores.
+  - nome: DAC2627_Utilizador_Entrar
+    tipo: Fluxo Power Automate
+    nota: Ficha 04 · Revisão, entradas Email e Password.
+  - nome: DAC2627_Utilizador_DefinirPassword
+    tipo: Fluxo Power Automate
+    nota: Ficha 04 · Revisão, entradas Token, UtilizadorId, NovaPassword e PasswordAtual.
+  - nome: DAC2627_Pedido_Decidir
+    tipo: Fluxo Power Automate
+    nota: Ficha 04 · Revisão, entradas Token, PedidoId, Acao e Comentario.
 
 lint:
   # Tabelas Dataverse: dentro de Filter/LookUp sobre estas, Text(), Len(), in, ... não são delegáveis
@@ -44,6 +70,7 @@ lint:
     - Cloud Service
     - Clientes
     - Pedidos
+    - Utilizadores
   # Escala tipográfica (DAC501)
   tamanhos_letra: [11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 36, 40]
   # Cada exceção tem de dizer porquê. Uma exceção sem motivo é um erro (DAC900).
@@ -63,3 +90,30 @@ lint:
     - regra: DAC302
       controlo: btnL4PedEstado
       motivo: Pílula decorativa com o estado do pedido; o foco vai para a linha da galeria.
+    - regra: DAC302
+      controlo: btnL4cTratamento
+      motivo: Pílula decorativa com o tratamento do pedido no detalhe; a justificação do fluxo está nas linhas por baixo.
+    - regra: DAC302
+      controlo: btnL4cGTratamento
+      motivo: Pílula decorativa com o tratamento do pedido (na Revisão, a decisão); o foco vai para a linha da galeria.
+    - regra: DAC302
+      controlo: btnL4dGUtilEstado
+      motivo: Pílula decorativa com o estado do utilizador; o foco vai para a linha da galeria.
+    - regra: DAC302
+      controlo: btnL4CliIniciais
+      motivo: Pílula decorativa com as iniciais do cliente; o foco vai para a linha da galeria.
+    - regra: DAC302
+      controlo: btnL4cPasso1
+      motivo: Pílula decorativa do primeiro passo do processamento (Registado); o estado está escrito nas linhas por baixo.
+    - regra: DAC302
+      controlo: btnL4cPasso2
+      motivo: Pílula decorativa do segundo passo do processamento (classificação); o estado está escrito nas linhas por baixo.
+    - regra: DAC302
+      controlo: btnL4cPasso3
+      motivo: Pílula decorativa do terceiro passo do processamento (decisão); o estado está escrito nas linhas por baixo.
+    - regra: DAC302
+      controlo: btnL4dIniciais
+      motivo: Pílula decorativa com as iniciais de quem entrou; o nome está ao lado.
+    - regra: DAC302
+      controlo: btnL4dPerfil
+      motivo: Pílula decorativa com o perfil de quem entrou; não tem ação.

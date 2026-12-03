@@ -6,7 +6,7 @@ import zipfile
 
 import pytest
 
-from tools.dac import cli, cores, projeto, yamlio
+from tools.dac import cli, cores, lint, projeto, yamlio
 
 
 def test_ida_e_volta_byte_a_byte():
@@ -55,7 +55,11 @@ def test_migracao_m003_idempotente(tmp_path):
 def test_colar_gera_yaml_valido(tmp_path):
     assert cli.main(["colar", "--destino", str(tmp_path)]) == 0
     d = yamlio.ler(tmp_path / "TODOS_OS_ECRAS.yaml")
-    assert list(d["Screens"]) == projeto.ordem_ecras()
+    ordem = list(d["Screens"])
+    assert sorted(ordem) == sorted(projeto.ordem_ecras())
+    # um ecrã que ainda não está na exportação entra antes de quem navega para ele
+    if not (projeto.MSAPP / "Src" / "scrL4Conta.pa.yaml").exists():
+        assert ordem.index("scrL4Conta") < ordem.index("scrL4Pedidos")
     assert ";;" in (tmp_path / "App.Formulas.pt.txt").read_text(encoding="utf-8")
 
 
@@ -252,3 +256,176 @@ def test_colar_le_app_com_tabulador(tmp_path, capsys):
     app.write_text(t[:i] + "\t" + t[i:], encoding="utf-8")
     assert cli.main(["--raiz", str(raiz), "colar", "--destino", str(tmp_path / "out")]) == 0
     assert "AVISO App.pa.yaml" in capsys.readouterr().out
+
+
+def test_migracao_m009_idempotente_e_tres_modos(tmp_path):
+    raiz = tmp_path / "p"
+    shutil.copytree(projeto.RAIZ / "src", raiz / "src")
+    from tools.migracoes import m009_v1_7_ficha04_tres_modos as m
+    from tools.migracoes import m010_v1_8_ficha04_visual as m10
+    from tools.migracoes import m011_v1_9_caixas_na_app as m11
+    from tools.migracoes import m012_v1_9_1_verificador as m12
+    from tools.migracoes import m013_v1_10_ecra_conta as m13
+    from tools.migracoes import m014_v1_10_1_regioes_vivas as m14
+    antes = {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    # a m009 gera os três modos (e o scrL4Entrar), a m010 e a m011 dão-lhes o aspeto e a m012 acerta o que o
+    # Verificador apontou: a cadeia é que tem de ser idempotente. A m013 reescreve o scrL4Conta de raiz e a m014
+    # volta a pôr-lhe a anunciadora.
+    m.main(raiz)
+    m10.main(raiz)
+    m11.main(raiz)
+    m12.main(raiz)
+    m13.main(raiz)
+    m14.main(raiz)
+    assert antes == {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    ecras = raiz / "src" / "screens"
+    # o Melhoramento e a Revisão são modos do scrL4Pedidos, não ecrãs
+    assert not (ecras / "scrL4Melhoramento.pa.yaml").exists() and not (ecras / "scrL4Revisao.pa.yaml").exists()
+    inicio = (ecras / "scrInicio.pa.yaml").read_text(encoding="utf-8")
+    # o modo vai numa global, posta antes do Navigate: existe mesmo que o scrL4Pedidos ainda não esteja na app
+    assert 'Set(gblL4Nivel, "pedidos"); Navigate(scrL4Pedidos' in inicio
+    assert 'Set(gblL4Nivel, "melhoramento"); Navigate(scrL4Pedidos' in inicio
+    ent = (ecras / "scrL4Entrar.pa.yaml").read_text(encoding="utf-8")
+    assert 'Set(gblL4Nivel, "revisao");' in ent and "Navigate(scrL4Pedidos, ScreenTransition.Cover)" in ent
+    # a password vai só para o fluxo: nunca para uma variável
+    assert "Set(gblL4dSessao, {token: r.token" in ent
+    assert not any("Set(" in linha and "txtL4dPassword" in linha for linha in ent.splitlines())
+    ped = (ecras / "scrL4Pedidos.pa.yaml").read_text(encoding="utf-8")
+    for velho in ("scrL4Revisao", "scrL4Melhoramento", "locL4dPedido", "locL4dMsg", "locL4dTimer", "locL4dVista", "locL4Nivel"):
+        assert velho not in ped, velho
+    ctl = {c.nome: c for c in yamlio.controlos(yamlio.ler(ecras / "scrL4Pedidos.pa.yaml"))}
+    itens = str(ctl["galL4Pedidos"].prop("Items"))
+    # vistas escolhidas por fora: cada uma com dois Filter delegáveis, nenhum If dentro de um Filter
+    assert itens.count("Filter(Pedidos") == 14 and "Filter(Pedidos, If(" not in itens
+    # no modo da Ficha 04 a linha continua a abrir o formulário, como no Lab 4
+    assert m.SELECIONAR_LAB4 in str(ctl["galL4Pedidos"].prop("OnSelect"))
+    for nome in ("conL4cDetalhe", "conL4cSeparadores", "conL4cTestes", "tmrL4cEstado", "btnL4dSair",
+                 "btnL4dAprovar", "btnL4dProporAprovar"):
+        assert nome in ctl, nome
+    # desde a v1.10.0 (m013) a gestão da conta está no scrL4Conta
+    conta = {c.nome for c in yamlio.controlos(yamlio.ler(ecras / "scrL4Conta.pa.yaml"))}
+    for nome in ("conL4dVistaUtilizadores", "conL4dVistaPassword"):
+        assert nome not in ctl and nome in conta, nome
+
+
+def test_migracao_m010_caixas_na_ficha04(tmp_path):
+    raiz = tmp_path / "p"
+    shutil.copytree(projeto.RAIZ / "src", raiz / "src")
+    from tools.migracoes import m010_v1_8_ficha04_visual as m
+    antes = {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    m.main(raiz)
+    assert antes == {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    d = yamlio.ler(raiz / "src" / "screens" / "scrL4Pedidos.pa.yaml")
+    ctl = {c.nome: c for c in yamlio.controlos(d)}
+    # detalhe em três caixas, cada uma com a altura calculada pelos filhos
+    from tools.migracoes.m009_v1_7_ficha04_tres_modos import _procurar
+    conteudo = next(iter(_procurar(d["Screens"]["scrL4Pedidos"]["Children"], "conL4cDetConteudo").values()))
+    assert [next(iter(x)) for x in conteudo["Children"]] == ["conL4cSecDados", "conL4cSecProc", "conL4cSecRev"]
+    for sec in ("conL4cSecDados", "conL4cSecProc", "conL4cSecRev"):
+        assert str(ctl[sec].prop("Fill")) == "=nfSuperficie" and ".Height" in str(ctl[sec].prop("Height"))
+    # o cabeçalho antigo do detalhe sai: a pílula do tratamento vai para a banda do painel
+    for velho in ("conL4cDetCab", "lblL4cDetCliente", "conL4cDetLinha", "conL4cDetLinhaRev", "recL4PedSeparador"):
+        assert velho not in ctl, velho
+    topo = next(iter(_procurar(d["Screens"]["scrL4Pedidos"]["Children"], "conL4PainelTopo").values()))
+    assert [next(iter(x)) for x in topo["Children"]][-2:] == ["conL4PainelTit", "btnL4cTratamento"]
+    # pedidos em cartões: o cartão e a barra ficam por baixo das etiquetas e passam o toque à linha
+    linha = next(iter(_procurar(d["Screens"]["scrL4Pedidos"]["Children"], "galL4Pedidos").values()))["Children"]
+    assert [next(iter(x)) for x in linha][:2] == ["recL4PedCartao", "recL4PedBarra"]
+    for nome in ("recL4PedCartao", "recL4PedBarra", "recL4CliMarca", "btnL4CliIniciais"):
+        assert str(ctl[nome].prop("OnSelect")) == "=Select(Parent)", nome
+    # painéis com a sombra por omissão: sem DropShadow escrito
+    assert ctl["conL4Painel"].prop("DropShadow") is None and ctl["conL4Lista"].prop("DropShadow") is None
+
+
+def test_migracao_m011_caixas_na_app(tmp_path):
+    raiz = tmp_path / "p"
+    shutil.copytree(projeto.RAIZ / "src", raiz / "src")
+    from tools.migracoes import m011_v1_9_caixas_na_app as m
+    antes = {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    m.main(raiz)
+    assert antes == {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    ctl = {}
+    for f in projeto.ficheiros_src(raiz):
+        ctl.update({c.nome: c for c in yamlio.controlos(yamlio.ler(f))})
+    # cartões com contorno e a sombra por omissão
+    for ecra, nomes in m.CARTOES.items():
+        for nome in nomes:
+            assert str(ctl[nome].prop("BorderColor")) == "=nfLinha" and ctl[nome].prop("DropShadow") is None, nome
+    # listas em cartões: o fundo passa o toque à linha e as linhas de separação saem
+    for nome in ("recL2ItemCartao", "recL2ItemBarra", "recL3ItemCartao", "recL3PubCartao"):
+        assert str(ctl[nome].prop("OnSelect")) == "=Select(Parent)", nome
+    for velho in ("recL2Separador", "recL3Separador", "recL3PubSeparador"):
+        assert velho not in ctl, velho
+    # bandas e calha
+    assert str(ctl["conL2PainelTopo"].prop("Fill")) == "=nfAzulClaro" and str(ctl["conL3bTopo"].prop("Fill")) == "=nfAzulClaro"
+    assert str(ctl["conL3Separadores"].prop("Fill")) == "=nfSuperficie"
+
+
+def test_migracao_m012_verificador(tmp_path):
+    raiz = tmp_path / "p"
+    shutil.copytree(projeto.RAIZ / "src", raiz / "src")
+    from tools.migracoes import m012_v1_9_1_verificador as m
+    antes = {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    m.main(raiz)
+    assert antes == {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    ctl = {}
+    for f in projeto.ficheiros_src(raiz):
+        ctl.update({c.nome: c for c in yamlio.controlos(yamlio.ler(f))})
+    for (ecra, nome), props in m.PROPRIEDADES.items():
+        assert ctl[nome].ecra == ecra
+        for k, v in props.items():
+            assert str(ctl[nome].prop(k)) == v, (nome, k)
+
+
+def test_verificador_reproduz_a_exportacao():
+    from tools.dac import verificador
+    previstos = verificador.prever(projeto.MSAPP / "Src")
+    reais = verificador.ler_sarif(projeto.MSAPP / "AppCheckerResult.sarif")
+    assert sorted(previstos) == sorted(reais)
+
+
+def test_verificador_so_avisa_decorativos_e_veus():
+    # o que fica no Verificador é de propósito: decorativos com TabIndex -1, as pílulas com exceção DAC302 e os véus
+    from tools.dac import verificador
+    rotulos = sorted(n for r, _, n in verificador.prever(projeto.SRC / "screens") if r == verificador.ROTULO)
+    assert rotulos == ["recL2Veu", "recL4Veu"]
+
+
+def test_migracao_m013_ecra_conta(tmp_path):
+    raiz = tmp_path / "p"
+    shutil.copytree(projeto.RAIZ / "src", raiz / "src")
+    from tools.migracoes import m013_v1_10_ecra_conta as m
+    from tools.migracoes import m014_v1_10_1_regioes_vivas as m14
+    antes = {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    m.main(raiz)
+    m14.main(raiz)      # a m013 escreve o scrL4Conta de raiz; a m014 repõe a anunciadora (cadeia idempotente)
+    assert antes == {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    ecras = raiz / "src" / "screens"
+    ped = (ecras / "scrL4Pedidos.pa.yaml").read_text(encoding="utf-8")
+    assert "locL4Area" not in ped and "conL4dVista" not in ped
+    # a área vai numa global posta antes do Navigate, como o gblL4Nivel
+    assert 'Set(gblL4dArea, "utilizadores"); Navigate(scrL4Conta' in ped
+    assert 'Set(gblL4dArea, "password"); Navigate(scrL4Conta' in ped
+    conta = (ecras / "scrL4Conta.pa.yaml").read_text(encoding="utf-8")
+    assert "Navigate(scrL4Pedidos, ScreenTransition.UnCover)" in conta and "scrL4Revisao" not in conta
+    assert 'gblL4dArea = "utilizadores" && gblL4dSessao.perfil = "Admin"' in conta
+    # a password só vai para o fluxo: nunca para uma variável
+    assert not any("Set(" in linha and "txtL4dPass" in linha for linha in conta.splitlines())
+    n = {f.stem.split(".")[0]: sum(1 for _ in yamlio.controlos(yamlio.ler(f))) for f in ecras.glob("*.pa.yaml")}
+    assert n["scrL4Pedidos"] <= lint.MAX_CONTROLOS
+
+
+def test_migracao_m014_regioes_vivas(tmp_path):
+    raiz = tmp_path / "p"
+    shutil.copytree(projeto.RAIZ / "src", raiz / "src")
+    from tools.migracoes import m014_v1_10_1_regioes_vivas as m
+    antes = {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    m.main(raiz)
+    assert antes == {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
+    # cada anunciadora está na raiz do ecrã (sempre visível), com Live fixo e sem Visible escrito
+    for ecra, anuncios in m.ANUNCIOS.items():
+        raiz_ecra = yamlio.ler(raiz / "src" / "screens" / f"{ecra}.pa.yaml")["Screens"][ecra]["Children"]
+        nomes = {list(x)[0]: list(x.values())[0] for x in raiz_ecra}
+        for nome, live, _ in anuncios:
+            props = nomes[nome]["Properties"]
+            assert props["Live"] == f"=Live.{live}" and "Visible" not in props, (ecra, nome)

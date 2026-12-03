@@ -2,7 +2,7 @@
 
 Gerado por `python -m tools.dac inventario` a partir de `src/`. Não editar à mão.
 
-10 ecrãs e 418 controlos.
+12 ecrãs e 587 controlos.
 
 ## Navegação
 
@@ -12,6 +12,7 @@ flowchart LR
   scrInicio --> scrL2Servicos
   scrInicio --> scrL3Lista
   scrInicio --> scrL4Complemento
+  scrInicio --> scrL4Entrar
   scrInicio --> scrL4Pedidos
   scrL1BoasVindas --> scrInicio
   scrL1BoasVindas --> scrL1Pedido
@@ -28,23 +29,31 @@ flowchart LR
   scrL3Publicacao --> scrInicio
   scrL3Publicacao --> scrL3Detalhe
   scrL4Complemento --> scrInicio
+  scrL4Conta --> scrInicio
+  scrL4Conta --> scrL4Pedidos
+  scrL4Entrar --> scrInicio
+  scrL4Entrar --> scrL4Pedidos
   scrL4Pedidos --> scrInicio
+  scrL4Pedidos --> scrL4Conta
+  scrL4Pedidos --> scrL4Entrar
 ```
 
 ## Resumo por ecrã
 
 | Ecrã | Controlos | Tipos mais usados | Variáveis | Dados |
 |---|---:|---|---|---|
-| `scrInicio` | 13 | Label 7, GroupContainer 4, Gallery 1, Button 1 | — | — |
+| `scrInicio` | 13 | Label 7, GroupContainer 4, Gallery 1, Button 1 | `gblL4Nivel` | — |
 | `scrL1BoasVindas` | 9 | GroupContainer 4, Label 3, Icon 1, Button 1 | — | — |
-| `scrL1Pedido` | 12 | GroupContainer 5, Label 3, Icon 2, TextInput 1 | `gblL1Nome`, `locAviso` | — |
+| `scrL1Pedido` | 13 | GroupContainer 5, Label 4, Icon 2, TextInput 1 | `gblL1Nome`, `locAviso` | — |
 | `scrL1Saudacao` | 12 | GroupContainer 5, Label 3, Icon 2, Button 2 | `gblL1Nome` | — |
-| `scrL2Servicos` | 89 | Label 40, GroupContainer 20, Button 9, TypedDataCard 5 | `locAcao`, `locMsg`, `locMsgTipo`, `locSel`, `locTentou`, `locTimer`, `locUltimaAcao` | Dataverse · Cloud Service |
-| `scrL3Lista` | 39 | Label 12, GroupContainer 7, Button 7, Icon 5 | `colL3Publicacoes`, `colL3Utilizadores`, `locL3ACarregar`, `locL3Erro`, `locL3Vista` | Conector · JSONPlaceholderDAC |
+| `scrL2Servicos` | 91 | Label 41, GroupContainer 20, Button 9, TypedDataCard 5 | `locAcao`, `locMsg`, `locMsgTipo`, `locSel`, `locTentou`, `locTimer`, `locUltimaAcao` | Dataverse · Cloud Service |
+| `scrL3Lista` | 41 | Label 14, GroupContainer 7, Button 7, Icon 5 | `colL3Publicacoes`, `colL3Utilizadores`, `locL3ACarregar`, `locL3Erro`, `locL3Vista` | Conector · JSONPlaceholderDAC |
 | `scrL3Detalhe` | 34 | Label 17, GroupContainer 11, Icon 3, Button 1 | `colL3Publicacoes`, `locL3Sel` | — |
 | `scrL3Publicacao` | 16 | Label 7, GroupContainer 5, Icon 2, Button 2 | `colL3Utilizadores`, `locL3Pub` | — |
-| `scrL4Pedidos` | 103 | Label 44, Button 15, GroupContainer 13, TypedDataCard 9 | `locL4Acao`, `locL4Cliente`, `locL4Confirmar`, `locL4Modo`, `locL4Msg`, `locL4MsgTipo`, `locL4Painel`, `locL4Pedido`, `locL4Timer`, `locL4UltimaConf`, `locL4Vista` | — |
+| `scrL4Pedidos` | 183 | Label 72, Button 39, GroupContainer 35, TypedDataCard 9 | `gblL4Nivel`, `gblL4dArea`, `gblL4dSessao`, `locL4Acao`, `locL4Cliente`, `locL4Confirmar`, `locL4Modo`, `locL4Msg`, `locL4MsgTipo`, `locL4Painel`, `locL4Pedido`, `locL4Timer`, `locL4UltimaConf`, `locL4Vista`, `locL4cAguardar`, `locL4cTentativas`, `locL4cValorTeste` | — |
 | `scrL4Complemento` | 91 | Label 75, GroupContainer 13, Button 2, Icon 1 | `locL4bVista` | — |
+| `scrL4Entrar` | 34 | Label 16, GroupContainer 11, Icon 3, TextInput 2 | `gblL4Nivel`, `gblL4dSessao`, `locL4dAEntrar`, `locL4dMsg`, `locL4dMsgTipo`, `locL4dTimer` | — |
+| `scrL4Conta` | 50 | Label 15, GroupContainer 11, Button 7, TextInput 6 | `gblL4Nivel`, `gblL4dArea`, `gblL4dSessao`, `locL4dMsg`, `locL4dMsgTipo`, `locL4dTimer`, `locL4dUtil` | — |
 
 ## scrInicio
 
@@ -93,6 +102,7 @@ conEcraL1b  [GroupContainer/AutoLayout]
       conL1Aviso  [GroupContainer/AutoLayout]
         lblL1Aviso  [Label]
       btnL1Saudar  [Button]
+lblL1Anuncio  [Label]
 ```
 
 ## scrL1Saudacao
@@ -129,10 +139,11 @@ conEcraL2  [GroupContainer/AutoLayout]
       conL2Lista  [GroupContainer/AutoLayout]
         lblL2Vazio  [Label]
         galL2Servicos  [Gallery/Vertical]
+          recL2ItemCartao  [Rectangle]
+          recL2ItemBarra  [Rectangle]
           lblL2ItemTitulo  [Label]
           lblL2ItemFornecedor  [Label]
           btnL2ItemModelo  [Button]
-          recL2Separador  [Rectangle]
       conL2Painel  [GroupContainer/AutoLayout]
         conL2PainelTopo  [GroupContainer/AutoLayout]
           btnL2VoltarLista  [Button]
@@ -204,6 +215,7 @@ conL2Mensagem  [GroupContainer/AutoLayout]
   lblL2Mensagem  [Label]
   icoL2FecharMsg  [Icon]
 tmrL2Mensagem  [Timer]
+lblL2Anuncio  [Label]
 ```
 
 ## scrL3Lista
@@ -236,18 +248,20 @@ conEcraL3a  [GroupContainer/AutoLayout]
     lblL3ACarregar  [Label]
     lblL3SemResultados  [Label]
     galL3Utilizadores  [Gallery/Vertical]
+      recL3ItemCartao  [Rectangle]
       btnL3Iniciais  [Button]
       lblL3ItemNome  [Label]
       lblL3ItemEmail  [Label]
       lblL3ItemEmpresa  [Label]
       icoL3Abrir  [Icon]
-      recL3Separador  [Rectangle]
     galL3Publicacoes  [Gallery/Vertical]
+      recL3PubCartao  [Rectangle]
       lblL3PubItemTitulo  [Label]
       lblL3PubItemAutor  [Label]
       lblL3PubItemResumo  [Label]
       icoL3PubAbrir  [Icon]
-      recL3PubSeparador  [Rectangle]
+lblL3AnuncioErro  [Label]
+lblL3Anuncio  [Label]
 ```
 
 ## scrL3Detalhe
@@ -317,6 +331,12 @@ conEcraL4  [GroupContainer/AutoLayout]
   conCabL4  [GroupContainer/AutoLayout]
     icoInicioL4  [Icon]
     lblCabL4  [Label]
+    btnL4dIniciais  [Button]
+    lblL4dQuem  [Label]
+    btnL4dPerfil  [Button]
+    icoL4dUtilizadores  [Icon]
+    icoL4dPassword  [Icon]
+    btnL4dSair  [Button]
   conConteudoL4  [GroupContainer/AutoLayout]
     conL4Barra  [GroupContainer/AutoLayout]
       txtL4Pesquisa  [TextInput]
@@ -327,6 +347,8 @@ conEcraL4  [GroupContainer/AutoLayout]
         lblL4ListaTitulo  [Label]
         lblL4ListaVazia  [Label]
         galL4Clientes  [Gallery/Vertical]
+          recL4CliMarca  [Rectangle]
+          btnL4CliIniciais  [Button]
           lblL4CliNome  [Label]
           lblL4CliInfo  [Label]
           icoL4CliSeta  [Icon]
@@ -334,20 +356,28 @@ conEcraL4  [GroupContainer/AutoLayout]
       conL4Painel  [GroupContainer/AutoLayout]
         conL4PainelTopo  [GroupContainer/AutoLayout]
           btnL4VoltarLista  [Button]
-          lblL4PainelTitulo  [Label]
-        lblL4ClienteDados  [Label]
+          conL4PainelTit  [GroupContainer/AutoLayout]
+            lblL4PainelTitulo  [Label]
+            lblL4ClienteDados  [Label]
+          btnL4cTratamento  [Button]
         conL4Separadores  [GroupContainer/AutoLayout]
           btnL4SepTodos  [Button]
           btnL4SepPendentes  [Button]
           btnL4SepConcluidos  [Button]
+        conL4cSeparadores  [GroupContainer/AutoLayout]
+          btnL4cSepAuto  [Button]
+          btnL4cSepRevisao  [Button]
+          btnL4cSepErro  [Button]
         lblL4Resumo  [Label]
         lblL4SemPedidos  [Label]
         galL4Pedidos  [Gallery/Vertical]
+          recL4PedCartao  [Rectangle]
+          recL4PedBarra  [Rectangle]
           lblL4PedNumero  [Label]
           lblL4PedDescricao  [Label]
           lblL4PedValor  [Label]
           btnL4PedEstado  [Button]
-          recL4PedSeparador  [Rectangle]
+          btnL4cGTratamento  [Button]
         frmL4Cliente  [Form/Classic]
           Nome_DataCard1  [TypedDataCard/ClassicTextualEdit]
             DataCardKey6  [Label]
@@ -369,6 +399,12 @@ conEcraL4  [GroupContainer/AutoLayout]
             txtL4CliTelefone  [TextInput]
             ErrorMessage8  [Label]
             StarVisible8  [Label]
+        conL4cTestes  [GroupContainer/AutoLayout]
+          lblL4cTestesRot  [Label]
+          btnL4cTeste100  [Button]
+          btnL4cTeste500  [Button]
+          btnL4cTeste750  [Button]
+          btnL4cTesteSemvalor  [Button]
         frmL4Pedido  [Form/Classic]
           Cliente_DataCard1  [TypedDataCard/ClassicComboBoxEdit]
             DataCardKey22  [Label]
@@ -396,7 +432,63 @@ conEcraL4  [GroupContainer/AutoLayout]
             txtL4PedDescricao  [TextInput]
             ErrorMessage16  [Label]
             StarVisible16  [Label]
+        conL4cDetalhe  [GroupContainer/AutoLayout]
+          conL4cDetConteudo  [GroupContainer/AutoLayout]
+            conL4cSecDados  [GroupContainer/AutoLayout]
+              lblL4cSecDadosTit  [Label]
+              conL4cDetData  [GroupContainer/AutoLayout]
+                lblL4cDetDataRot  [Label]
+                lblL4cDetData  [Label]
+              conL4cDetEstado  [GroupContainer/AutoLayout]
+                lblL4cDetEstadoRot  [Label]
+                lblL4cDetEstado  [Label]
+              conL4cDetValor  [GroupContainer/AutoLayout]
+                lblL4cDetValorRot  [Label]
+                lblL4cDetValor  [Label]
+              conL4cDetDescricao  [GroupContainer/AutoLayout]
+                lblL4cDetDescricaoRot  [Label]
+                lblL4cDetDescricao  [Label]
+            conL4cSecProc  [GroupContainer/AutoLayout]
+              lblL4cProcTitulo  [Label]
+              conL4cPassos  [GroupContainer/AutoLayout]
+                btnL4cPasso1  [Button]
+                conL4cPassoTraco1  [GroupContainer/AutoLayout]
+                btnL4cPasso2  [Button]
+                conL4cPassoTraco2  [GroupContainer/AutoLayout]
+                btnL4cPasso3  [Button]
+              lblL4cAguarda  [Label]
+              conL4cDetProcessado  [GroupContainer/AutoLayout]
+                lblL4cDetProcessadoRot  [Label]
+                lblL4cDetProcessado  [Label]
+              conL4cDetObs  [GroupContainer/AutoLayout]
+                lblL4cDetObsRot  [Label]
+                lblL4cDetObs  [Label]
+              conL4cDetExecucao  [GroupContainer/AutoLayout]
+                lblL4cDetExecucaoRot  [Label]
+                lblL4cDetExecucao  [Label]
+              conL4cAcoes  [GroupContainer/AutoLayout]
+                btnL4cAtualizar  [Button]
+                btnL4cReprocessar  [Button]
+              lblL4cProcNota  [Label]
+            conL4cSecRev  [GroupContainer/AutoLayout]
+              lblL4cRevTitulo  [Label]
+              lblL4cDecisao  [Label]
+              lblL4dDetProposta  [Label]
+              lblL4dDetDecisao  [Label]
+              lblL4dDetEspera  [Label]
+              lblL4dSoLeitura  [Label]
+              lblL4dComentarioRot  [Label]
+              txtL4dComentario  [TextInput]
+              conL4dAcoesGestor  [GroupContainer/AutoLayout]
+                btnL4dProporRejeitar  [Button]
+                btnL4dProporAprovar  [Button]
+              conL4dAcoesAdmin  [GroupContainer/AutoLayout]
+                btnL4dRejeitar  [Button]
+                btnL4dAprovar  [Button]
+        conL4RodapeLinha  [GroupContainer/AutoLayout]
         conL4Rodape  [GroupContainer/AutoLayout]
+          btnL4cVoltar  [Button]
+          btnL4cEditar  [Button]
           btnL4RemoverCliente  [Button]
           btnL4EditarCliente  [Button]
           btnL4NovoCliente  [Button]
@@ -416,6 +508,8 @@ conL4Mensagem  [GroupContainer/AutoLayout]
   lblL4Mensagem  [Label]
   icoL4FecharMsg  [Icon]
 tmrL4Mensagem  [Timer]
+tmrL4cEstado  [Timer]
+lblL4Anuncio  [Label]
 ```
 
 ## scrL4Complemento
@@ -512,4 +606,98 @@ conEcraL4b  [GroupContainer/AutoLayout]
       lblL4bSql9  [Label]
     lblL4bConclusao  [Label]
     btnL4bVoltarTexto  [Button]
+```
+
+## scrL4Entrar
+
+```
+conEcraL4dE  [GroupContainer/AutoLayout]
+  conCabL4dE  [GroupContainer/AutoLayout]
+    icoInicioL4dE  [Icon]
+    lblCabL4dE  [Label]
+  conConteudoL4dE  [GroupContainer/AutoLayout]
+    conL4dEntrarCorpo  [GroupContainer/AutoLayout]
+      conL4dEntrar  [GroupContainer/AutoLayout]
+        lblL4dEntrarTitulo  [Label]
+        lblL4dEntrarSub  [Label]
+        lblL4dEmailRot  [Label]
+        txtL4dEmail  [TextInput]
+        lblL4dPasswordRot  [Label]
+        txtL4dPassword  [TextInput]
+        btnL4dEntrar  [Button]
+      conL4dPerfis  [GroupContainer/AutoLayout]
+        lblL4dPerfisTitulo  [Label]
+        conL4dPerfilCliente  [GroupContainer/AutoLayout]
+          lblL4dPerfilClienteRot  [Label]
+          lblL4dPerfilCliente  [Label]
+        conL4dPerfilGestor  [GroupContainer/AutoLayout]
+          lblL4dPerfilGestorRot  [Label]
+          lblL4dPerfilGestor  [Label]
+        conL4dPerfilAdmin  [GroupContainer/AutoLayout]
+          lblL4dPerfilAdminRot  [Label]
+          lblL4dPerfilAdmin  [Label]
+        conL4dPerfisLinha  [GroupContainer/AutoLayout]
+        lblL4dComoTitulo  [Label]
+        lblL4dComo  [Label]
+conL4dEMensagem  [GroupContainer/AutoLayout]
+  icoL4dEMsgIcone  [Icon]
+  lblL4dEMensagem  [Label]
+  icoL4dEFecharMsg  [Icon]
+tmrL4dEMensagem  [Timer]
+lblL4dEAnuncio  [Label]
+```
+
+## scrL4Conta
+
+```
+conEcraL4dC  [GroupContainer/AutoLayout]
+  conCabL4dC  [GroupContainer/AutoLayout]
+    icoInicioL4dC  [Icon]
+    lblCabL4dC  [Label]
+    icoL4dCUtilizadores  [Icon]
+    icoL4dCPassword  [Icon]
+  conConteudoL4dC  [GroupContainer/AutoLayout]
+    conL4dAreaTopo  [GroupContainer/AutoLayout]
+      lblL4dAreaTitulo  [Label]
+      btnL4dAreaVoltar  [Button]
+    conL4dVistaUtilizadores  [GroupContainer/AutoLayout]
+      conL4dUtilLista  [GroupContainer/AutoLayout]
+        btnL4dUtilNovo  [Button]
+        conL4dUtilCartao  [GroupContainer/AutoLayout]
+          galL4dUtilizadores  [Gallery/Vertical]
+            lblL4dGUtilNome  [Label]
+            lblL4dGUtilEmail  [Label]
+            btnL4dGUtilEstado  [Button]
+            recL4dGUtilSeparador  [Rectangle]
+      conL4dUtilForm  [GroupContainer/AutoLayout]
+        lblL4dUtilTitulo  [Label]
+        lblL4dUtilNomeRot  [Label]
+        txtL4dUtilNome  [TextInput]
+        lblL4dUtilEmailRot  [Label]
+        txtL4dUtilEmail  [TextInput]
+        lblL4dUtilPerfilRot  [Label]
+        drpL4dUtilPerfil  [DropDown]
+        lblL4dUtilClienteRot  [Label]
+        drpL4dUtilCliente  [DropDown]
+        chkL4dUtilAtivo  [CheckBox]
+        conL4dUtilAcoes  [GroupContainer/AutoLayout]
+          btnL4dUtilGuardar  [Button]
+          btnL4dUtilDesbloquear  [Button]
+        lblL4dUtilPassRot  [Label]
+        txtL4dUtilPassword  [TextInput]
+        btnL4dUtilDefinir  [Button]
+    conL4dVistaPassword  [GroupContainer/AutoLayout]
+      lblL4dPassAtualRot  [Label]
+      txtL4dPassAtual  [TextInput]
+      lblL4dPassNovaRot  [Label]
+      txtL4dPassNova  [TextInput]
+      lblL4dPassConfirmaRot  [Label]
+      txtL4dPassConfirma  [TextInput]
+      btnL4dPassMudar  [Button]
+conL4dCMensagem  [GroupContainer/AutoLayout]
+  icoL4dCMsgIcone  [Icon]
+  lblL4dCMensagem  [Label]
+  icoL4dCFecharMsg  [Icon]
+tmrL4dCMensagem  [Timer]
+lblL4dCAnuncio  [Label]
 ```

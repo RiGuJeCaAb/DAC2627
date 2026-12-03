@@ -193,19 +193,83 @@ def cmd_pt(a) -> int:
     if tabs:
         print(f"AVISO {a.alvo}: tabulador nas linhas {', '.join(map(str, tabs))}; aqui aparece como espaço",
               file=sys.stderr)
-    saida = []
+    alvos = set(a.controlo or [])
+    if alvos and a.descendentes:
+        for c in yamlio.controlos(d):
+            if c.nome in alvos or (c.pai is not None and c.pai.nome in alvos):
+                alvos.add(c.nome)
+    linhas_por: dict[str, list[tuple[str, str]]] = {}
+    ordem: list[str] = []
     for onde, prop, fx in yamlio.formulas(d):
-        if a.controlo and onde not in a.controlo:
+        if alvos and onde not in alvos:
             continue
         if a.propriedade and prop not in a.propriedade:
             continue
         if not a.tudo and onde != "App" and prop in _PROPS_TRIVIAIS:
             continue
-        conv = fx if a.invariante else pafx.para_pt(fx)
-        linhas = conv.split("\n")
-        saida.append(f"{onde}.{prop} = {linhas[0]}" + "".join("\n" + ln for ln in linhas[1:]))
-    texto = "\n".join(saida)
+        if onde not in linhas_por:
+            linhas_por[onde] = []
+            ordem.append(onde)
+        linhas_por[onde].append((prop, fx if a.invariante else pafx.para_pt(fx)))
+    blocos = []
+    for onde in ordem:
+        props = linhas_por[onde]
+        if a.compacto:
+            props = _compactar(props)
+        bloco = []
+        for prop, conv in props:
+            linhas = conv.split("\n")
+            bloco.append(f"{onde}.{prop} = {linhas[0]}" + "".join("\n" + ln for ln in linhas[1:]))
+        blocos.append("\n".join(bloco))
+    texto = ("\n\n" if a.compacto else "\n").join(blocos)
     _p(f"```\n{texto}\n```" if a.md else texto)
+    return 0
+
+
+_GRUPOS = (("Radius", ("TopLeft", "TopRight", "BottomLeft", "BottomRight")),
+           ("Padding", ("Top", "Bottom", "Left", "Right")))
+
+
+def _compactar(props: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Junta numa linha as quatro Radius* ou as quatro Padding* quando têm o mesmo valor (como o manual as escreve),
+    e tira o DropShadow.None dos contentores interiores, que o manual dá como regra geral (A8)."""
+    d = dict(props)
+    fora = set()
+    juntas: dict[str, tuple[str, str]] = {}
+    for base, lados in _GRUPOS:
+        nomes = [base + l for l in lados]
+        valores = {d.get(n) for n in nomes}
+        if len(valores) == 1 and None not in valores:
+            fora.update(nomes)
+            juntas[nomes[0]] = (f"{base}TopLeft/TopRight/BottomLeft/BottomRight" if base == "Radius"
+                                else "PaddingTop/Bottom/Left/Right", valores.pop())
+    if d.get("DropShadow") == "DropShadow.None":
+        fora.add("DropShadow")
+    saida = []
+    for prop, v in props:
+        if prop in juntas:
+            saida.append(juntas[prop])
+        elif prop not in fora:
+            saida.append((prop, v))
+    return saida
+
+
+def cmd_arvore(a) -> int:
+    """Árvore dos controlos de um ecrã (ou de um controlo), com o tipo, como o manual pede para os inserir."""
+    d, _ = yamlio.ler_tolerante(_ficheiro_de(Path(a.raiz), a.alvo))
+    raiz = a.controlo
+
+    def andar(lista, nivel, dentro):
+        for it in lista or []:
+            for nome, corpo in it.items():
+                mostra = dentro or raiz is None or nome == raiz
+                if mostra:
+                    tipo = corpo.get("Control", "")
+                    var = corpo.get("Variant")
+                    _p("  " * nivel + f"{nome}  ({tipo}{' · ' + var if var else ''})")
+                andar(corpo.get("Children"), nivel + (1 if mostra else 0), mostra)
+    for ecra, corpo in d["Screens"].items():
+        andar(corpo.get("Children"), 0, False)
     return 0
 
 
@@ -234,7 +298,8 @@ def cmd_colar(a) -> int:
     pedidos = a.ecras or projeto.ordem_ecras(raiz)
     for e in pedidos:
         _ficheiro_de(raiz, e)  # falha cedo se o ecrã não existir
-    guia = ordem_mod.calcular(docs, pedidos, fontes)
+    exportados = {f.name.split(".")[0] for f in (raiz / "msapp" / "Src").glob("scr*.pa.yaml")}
+    guia = ordem_mod.calcular(docs, pedidos, fontes, novos=set(pedidos) - exportados if exportados else None)
     todos: dict = {"Screens": {}}
     for e in guia.ordem:
         d, tabs = yamlio.ler_tolerante(_ficheiro_de(raiz, e))
@@ -250,8 +315,20 @@ def cmd_colar(a) -> int:
     pilulas = sum(1 for x in (cfg.get("lint") or {}).get("excecoes", []) if x.get("regra") == "DAC302")
     m = re.search(r'nfVersao = "([0-9.]+)"', f)
     fora = {e for d in docs.values() for e in (d.get("Screens") or {})} - set(pedidos)
+    # o que a app já tem, segundo a última exportação: fontes, colunas das tabelas e ecrãs iguais
+    na_app = ordem_mod.fontes_na_exportacao(raiz)
+    definicoes = ordem_mod.definicoes_na_exportacao(raiz)
+    iguais, novos = set(), set()
+    for e in guia.ordem:
+        exp = raiz / "msapp" / "Src" / f"{e}.pa.yaml"
+        if not exp.exists():
+            novos.add(e)
+        elif na_app is not None and yamlio.ler_tolerante(_ficheiro_de(raiz, e))[0] == yamlio.ler_tolerante(exp)[0]:
+            iguais.add(e)
     (destino / "ORDEM.md").write_text(
-        ordem_mod.gerar_md(guia, fontes, m.group(1) if m else str(cfg.get("versao", "")), pilulas, fora),
+        ordem_mod.gerar_md(guia, fontes, m.group(1) if m else str(cfg.get("versao", "")), pilulas, fora,
+                           na_app=na_app, definicoes=definicoes, iguais=iguais, novos=novos,
+                           retirados=list(cfg.get("retirados") or [])),
         encoding="utf-8")
     _p(f"colar: {len(guia.ordem)} ecrã(s) em {destino.relative_to(raiz) if destino.is_relative_to(raiz) else destino}")
     _p("  Siga ORDEM.md: fontes de dados, App.Formulas na barra de fórmulas, ecrãs por esta ordem:")
@@ -321,6 +398,48 @@ def cmd_inventario(a) -> int:
     destino.parent.mkdir(exist_ok=True)
     destino.write_text(texto, encoding="utf-8")
     _p(f"inventario: {destino.relative_to(raiz)} ({total} controlos)")
+    return 0
+
+
+def cmd_verificador(a) -> int:
+    from tools.dac import verificador
+    pasta = projeto.MSAPP / "Src" if a.exportacao else projeto.SRC / "screens"
+    previstos = verificador.prever(pasta)
+    print(verificador.resumo(previstos))
+    if a.exportacao:
+        reais = verificador.ler_sarif(projeto.MSAPP / "AppCheckerResult.sarif")
+        falta = sorted(set(reais) - set(previstos))
+        sobra = sorted(set(previstos) - set(reais))
+        print(f"Exportação: {len(reais)} aviso(s) no AppCheckerResult.sarif")
+        for x in falta:
+            print("  na exportação e não previsto:", *x)
+        for x in sobra:
+            print("  previsto e não na exportação:", *x)
+        return 1 if falta or sobra else 0
+    if a.lista:
+        for regra, ecra, nome in previstos:
+            print(f"{regra}\t{ecra}\t{nome}")
+    return 0
+
+
+def cmd_legenda(a) -> int:
+    """Anexo do Manual: legenda de ecrãs, controlos, variáveis, fórmulas com nome, funções e fontes (docs/legenda.md)."""
+    from tools.dac import legenda
+    raiz = Path(a.raiz)
+    texto = legenda.gerar(raiz)
+    destino = raiz / "docs" / "legenda.md"
+    if a.verificar:
+        if not destino.exists() or destino.read_text(encoding="utf-8") != texto:
+            _p("legenda: docs/legenda.md está desatualizado (corra 'dac legenda')")
+            return 1
+        return 0
+    destino.write_text(texto, encoding="utf-8")
+    _p(f"legenda: {destino.relative_to(raiz)}")
+    if a.html:
+        from tools.dac.legenda_html import gerar_html
+        Path(a.html).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.html).write_text(gerar_html(texto), encoding="utf-8")
+        _p(f"legenda: página HTML em {a.html}")
     return 0
 
 
@@ -477,7 +596,14 @@ def main(argv=None) -> int:
     s.add_argument("--tudo", action="store_true", help="inclui propriedades triviais (bordas, hover, ...)")
     s.add_argument("--invariante", action="store_true", help="mantém , e ; (formato dos ficheiros)")
     s.add_argument("--md", action="store_true", help="envolve num bloco de código Markdown")
+    s.add_argument("--descendentes", action="store_true", help="com --controlo, inclui os controlos lá dentro")
+    s.add_argument("--compacto", action="store_true", help="junta Radius e Padding iguais e separa por controlo")
     s.set_defaults(f=cmd_pt)
+
+    s = sub.add_parser("arvore", help="árvore dos controlos de um ecrã, com o tipo")
+    s.add_argument("alvo", help="nome do ecrã")
+    s.add_argument("--controlo", help="só este controlo e o que está dentro")
+    s.set_defaults(f=cmd_arvore)
 
     s = sub.add_parser("colar", help="gera os blocos para colar no Studio")
     s.add_argument("ecras", nargs="*")
@@ -488,6 +614,16 @@ def main(argv=None) -> int:
     s = sub.add_parser("inventario", help="gera docs/inventario.md")
     s.add_argument("--verificar", action="store_true")
     s.set_defaults(f=cmd_inventario)
+
+    s = sub.add_parser("legenda", help="gera docs/legenda.md, o anexo do Manual com todos os elementos")
+    s.add_argument("--verificar", action="store_true")
+    s.add_argument("--html", help="escreve também a página HTML com pesquisa neste ficheiro (ex.: build/legenda/index.html)")
+    s.set_defaults(f=cmd_legenda)
+
+    s = sub.add_parser("verificador", help="prevê os avisos de Acessibilidade do Verificador do Studio")
+    s.add_argument("--exportacao", action="store_true", help="prevê sobre msapp/Src e compara com o AppCheckerResult.sarif")
+    s.add_argument("--lista", action="store_true", help="lista os controlos, um por linha")
+    s.set_defaults(f=cmd_verificador)
 
     s = sub.add_parser("paleta", help="gera docs/paleta.md e verifica contraste")
     s.add_argument("--verificar", action="store_true")

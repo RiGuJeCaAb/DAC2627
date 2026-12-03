@@ -34,13 +34,20 @@ REGRAS: dict[str, tuple[str, str]] = {
     "DAC302": (AVISO, "Controlo interativo fora da ordem de tabulação"),
     "DAC303": (AVISO, "FocusedBorderThickness em falta ou a 0"),
     "DAC304": (AVISO, "Alvo de toque menor do que 44 × 44"),
+    "DAC305": (AVISO, "Mensagem dinâmica sem região viva sempre visível: o leitor de ecrã não a anuncia"),
     "DAC401": (AVISO, "CountRows sobre AllItems de uma galeria"),
     "DAC402": (ERRO, "Função não delegável dentro de Filter/LookUp sobre Dataverse"),
     "DAC403": (ERRO, "Referência a um controlo ou ecrã que não existe"),
     "DAC404": (AVISO, "Variável lida mas nunca definida"),
     "DAC405": (ERRO, "Propriedade que o Studio não conhece neste tipo de controlo"),
+    "DAC407": (AVISO, "Caixa de combinação clássica fora de formulário: a lista abre vazia depois de carregar a app"),
+    "DAC406": (ERRO, "Navigate no OnVisible de um ecrã ou no App.OnStart: o Studio não aceita"),
+    "DAC408": (ERRO, "Reset de um controlo de formulário ou galeria feito de fora desse formulário ou galeria"),
+    "DAC409": (AVISO, "Caixa de texto que filtra dados sem DelayOutput = true"),
+    "DAC410": (AVISO, "Last(FirstN(t, n)) ou First(LastN(t, n)) em vez de Index"),
+    "DAC411": (AVISO, "Ecrã com demasiados controlos: o Verificador marca-o em Desempenho"),
     "DAC501": (INFO, "Tamanho de letra fora da escala tipográfica"),
-    "DAC502": (AVISO, "Etiqueta ou ícone dentro de galeria sem OnSelect = Select(Parent)"),
+    "DAC502": (AVISO, "Etiqueta, ícone ou retângulo dentro de galeria sem OnSelect = Select(Parent)"),
     "DAC503": (AVISO, "Sombra dentro de sombra"),
     "DAC504": (AVISO, "Valor por omissão escrito no código: o Studio apaga-o ao guardar"),
     "DAC900": (ERRO, "Exceção em dac.yaml sem motivo"),
@@ -95,6 +102,11 @@ class Config:
             if k in lint:
                 setattr(c, k, lint[k])
         return c
+
+
+# DAC411: o Verificador deu ao scrL4Pedidos complexidade 302 para um máximo de 300, com 219 controlos no repositório
+# (25/11/2026). Não diz como a calcula, por isso o lint avisa com folga, a partir de 200 controlos (≈ 276).
+MAX_CONTROLOS = 200
 
 
 def _num(v: str | None) -> float | None:
@@ -174,6 +186,12 @@ class Analise:
         self._acessibilidade()
         self._dados()
         self._propriedades()
+        self._navegacao()
+        self._escolhas()
+        self._repor()
+        self._atraso()
+        self._indice()
+        self._tamanho()
         self._layout()
         self._excecoes()
         ordem = {ERRO: 0, AVISO: 1, INFO: 2}
@@ -299,7 +317,46 @@ class Analise:
     # O Studio apaga ao guardar as propriedades iguais ao valor por omissão (exportação 1.0.0.3:
     # 86 × TabIndex -1, 15 × AccessibleLabel "", 8 × DropShadow.Light). Uma propriedade ausente
     # vale o valor por omissão, e as regras leem-na assim: o que o Studio exporta tem de passar.
+    def _regioes_vivas(self):
+        """DAC305. Uma mensagem guardada numa variável (loc…Msg, loc…Erro) e mostrada numa etiqueta só é lida
+        pelo leitor de ecrã se uma etiqueta com Live (Polite ou Assertive) e sempre visível tiver essa variável
+        no Text. A Microsoft pede a região viva sempre visível: alguns leitores de ecrã não a detetam quando
+        desaparece e reaparece, como as faixas de mensagem (accessible-apps-live-regions, «Best practices»)."""
+        rx_var = re.compile(r"\bloc\w*(?:Msg|Erro)\b")
+        por_ecra: dict[str, dict[str, list]] = defaultdict(lambda: {"mostra": [], "vivas": []})
+        for c in self.todos:
+            if c.tipo != "Label" or c.dentro_de_formulario:
+                continue
+            try:
+                vars_ = set(rx_var.findall(pafx.so_codigo(_fx(c.prop("Text")))))
+            except pafx.ErroLexico:
+                continue
+            if not vars_:
+                continue
+            live = _fx(c.prop("Live")).strip()
+            visivel = _fx(c.prop("Visible")).strip() in ("", "true")
+            sempre = visivel and all(_fx(p.prop("Visible")).strip() in ("", "true") for p in self._antepassados(c))
+            if live in ("Live.Polite", "Live.Assertive") and sempre:
+                por_ecra[c.ecra]["vivas"].append(vars_)
+            else:
+                por_ecra[c.ecra]["mostra"].append((c, vars_))
+        for ecra, d in por_ecra.items():
+            anunciadas = set().union(*d["vivas"]) if d["vivas"] else set()
+            for c, vars_ in d["mostra"]:
+                for v in sorted(vars_ - anunciadas):
+                    self._add("DAC305", f"{ecra}.{c.nome}",
+                              f"'{v}' não é anunciada: acrescente ao ecrã uma etiqueta sempre visível com "
+                              f"Live = Live.Polite (Assertive para erros) e Text = {v}")
+
+    @staticmethod
+    def _antepassados(c):
+        p = c.pai
+        while p is not None:
+            yield p
+            p = p.pai
+
     def _acessibilidade(self):
+        self._regioes_vivas()
         for c in self.todos:
             onde = f"{c.ecra}.{c.nome}"
             if c.tipo == "TypedDataCard":
@@ -359,6 +416,113 @@ class Analise:
                         if nome not in self.nomes:
                             self._add("DAC403", onde, f"'{nome}' não existe")
 
+    def _navegacao(self):
+        """DAC406: o Studio recusa Navigate no OnVisible de um ecrã, mesmo dentro de um If
+        («navegaria sempre automaticamente para fora do ecrã»), e no App.OnStart (usa-se App.StartScreen)."""
+        alvos = [("App.OnStart", (self.app.get("Properties") or {}).get("OnStart"))]
+        for d in self.docs.values():
+            for ecra, corpo in (d.get("Screens") or {}).items():
+                alvos.append((f"{ecra}.OnVisible", (corpo.get("Properties") or {}).get("OnVisible")))
+        for onde, fx in alvos:
+            if not fx:
+                continue
+            try:
+                cod = pafx.so_codigo(_fx(fx))
+            except pafx.ErroLexico:
+                continue
+            if re.search(r"\bNavigate\s*\(", cod):
+                self._add("DAC406", onde, "Navigate não é aceite aqui: navegar a partir do botão que abre o ecrã")
+
+    def _escolhas(self):
+        """DAC407: a caixa de combinação clássica (ComboBox) fora de um formulário abriu a lista vazia depois de carregar
+        a app, na app publicada e no Studio, com qualquer Items (Choices de uma pesquisa, a tabela, AddColumns, uma coleção).
+        Só funcionava na sessão em que a fórmula era editada (24/11/2026). A lista pendente clássica (DropDown) funciona.
+        Nos cartões dos formulários a caixa é a que o Studio gera e funciona."""
+        for c in self.todos:
+            if c.tipo == "ComboBox" and not c.dentro_de_formulario:
+                self._add("DAC407", f"{c.ecra}.{c.nome}",
+                          "use Classic/DropDown com Items, Items.Value e AllowEmptySelection = true")
+
+    def _repor(self):
+        """DAC408: Reset(X) com X dentro de um formulário ou de uma galeria só é aceite a partir do mesmo formulário ou
+        galeria. Fora deles a app dá erro em execução («A função Reset só pode ser utilizada com um controlo
+        reinicializável»), sem aviso no Studio (botões de teste do valor da Ficha 04, 24/11/2026). Para mudar o valor,
+        mude o Default (por exemplo, por uma variável); para repor o formulário, ResetForm."""
+        por_nome = {c.nome: c for c in self.todos}
+
+        def contentor(c):
+            p = c.pai
+            while p is not None:
+                if p.tipo in ("Form", "Gallery"):
+                    return p.nome
+                p = p.pai
+            return None
+        for c in self.todos:
+            for prop, fx in (c.props or {}).items():
+                try:
+                    cod = pafx.so_codigo(_fx(fx))
+                except pafx.ErroLexico:
+                    continue
+                for alvo in re.findall(r"\bReset\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)", cod):
+                    x = por_nome.get(alvo)
+                    if x is None:
+                        continue
+                    dono = contentor(x)
+                    if dono and dono != c.nome and contentor(c) != dono:
+                        self._add("DAC408", f"{c.ecra}.{c.nome}.{prop}",
+                                  f"{alvo} está dentro de {dono}: mude o Default por uma variável ou use ResetForm({dono})")
+
+    def _atraso(self):
+        """DAC409: uma caixa de texto lida numa fórmula de dados (Items, Text...) com Filter, Search, LookUp ou uma
+        contagem refaz a consulta a cada tecla. O Verificador marca-a em Desempenho (regra app-use-delayoutput-text-input)
+        e a Microsoft recomenda DelayOutput = true, que espera meio segundo depois da última tecla
+        ([Otimização de código](https://learn.microsoft.com/power-apps/guidance/coding-guidelines/code-optimization)).
+        As fórmulas de comportamento (On*) não contam: só correm quando o utilizador carrega num botão."""
+        consulta = re.compile(r"\b(Filter|Search|LookUp|CountRows|CountIf)\s*\(")
+        caixas = [c for c in self.todos if c.tipo == "TextInput" and _fx(c.prop("DelayOutput")).strip() != "true"]
+        if not caixas:
+            return
+        dados = []
+        for c in self.todos:
+            for prop, fx in (c.props or {}).items():
+                if prop.startswith("On"):
+                    continue
+                try:
+                    cod = pafx.so_codigo(_fx(fx))
+                except pafx.ErroLexico:
+                    continue
+                if consulta.search(cod):
+                    dados.append(cod)
+        for cx in caixas:
+            ref = re.compile(r"\b" + re.escape(cx.nome) + r"\.(Text|Value)\b")
+            if any(ref.search(cod) for cod in dados):
+                self._add("DAC409", f"{cx.ecra}.{cx.nome}", "defina DelayOutput = true")
+
+    def _indice(self):
+        """DAC410: Last(FirstN(t, n)) e First(LastN(t, n)) copiam a tabela até n linhas só para devolver uma.
+        Index(t, n) devolve o registo diretamente. O Verificador marca-o em Desempenho («Utilizar o Index para ler um
+        registo numa posição específica», btnL4CliIniciais, 25/11/2026). Com n fora do intervalo o Index dá erro: quando
+        n pode passar de CountRows(t), usar Index(t, Min(CountRows(t), n))."""
+        padrao = re.compile(r"\b(Last\s*\(\s*FirstN|First\s*\(\s*LastN)\s*\(")
+        for c in self.todos:
+            for prop, fx in (c.props or {}).items():
+                try:
+                    cod = pafx.so_codigo(_fx(fx))
+                except pafx.ErroLexico:
+                    continue
+                if padrao.search(cod):
+                    self._add("DAC410", f"{c.ecra}.{c.nome}.{prop}", "use Index(t, n)")
+
+    def _tamanho(self):
+        """DAC411: «Demasiados controlos num ecrã» (regra app-reduce-screen-controls). A Microsoft recomenda dividir o
+        ecrã ([Sugestões de desempenho](https://learn.microsoft.com/power-apps/maker/canvas-apps/performance-tips))."""
+        conta = {}
+        for c in self.todos:
+            conta[c.ecra] = conta.get(c.ecra, 0) + 1
+        for ecra, n in sorted(conta.items()):
+            if n > MAX_CONTROLOS:
+                self._add("DAC411", ecra, f"{n} controlos (máximo {MAX_CONTROLOS}): divida o ecrã")
+
     # ----- DAC5xx -----
     # o YAML e a exportação nem sempre dão o mesmo nome ao tipo
     TIPO_MODELO = {"textinput": "text"}
@@ -390,7 +554,7 @@ class Analise:
                 for n in re.findall(r"(?<![\w.])(\d+)(?![\w.])", _fx(tam)):
                     if int(n) not in escala:
                         self._add("DAC501", f"{onde}.Size", f"{n} não está em {sorted(escala)}")
-            if c.dentro_de_galeria and c.tipo in ("Label", "Icon") and _fx(c.prop("OnSelect")).strip() != "Select(Parent)" and not _onselect_acao(c):
+            if c.dentro_de_galeria and c.tipo in ("Label", "Icon", "Rectangle") and _fx(c.prop("OnSelect")).strip() != "Select(Parent)" and not _onselect_acao(c):
                 self._add("DAC502", onde, "acrescente OnSelect = Select(Parent)")
             for k, v in (c.corpo.get("Properties") or {}).items():
                 if yamlio_omissao(c.tipo, k) == str(v):
