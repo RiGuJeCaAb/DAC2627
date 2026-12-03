@@ -284,6 +284,7 @@ const decidirPedido = def({}, gatilhoApp([
           Gravar_proposta: atualizarPedido({
             dac_decisao: `@if(equals(${ACAO},'propor_aprovar'),${DEC.proporAprovar},${DEC.proporRejeitar})`,
             'dac_PropostaPor@odata.bind': `/dac_utilizadors(@{${QUEM}})`,
+            'dac_PropostaPorContacto@odata.bind': '@null', // limpa a proposta feita pelo site (Power Pages, 3/12/2026)
             dac_comentarioproposta: `@{${COMENT}}`, dac_dataproposta: '@utcNow()',
           }, {}),
         },
@@ -292,6 +293,7 @@ const decidirPedido = def({}, gatilhoApp([
             Gravar_decisao: atualizarPedido({
               dac_decisao: `@if(equals(${ACAO},'aprovar'),${DEC.aprovado},${DEC.rejeitado})`,
               'dac_DecididoPor@odata.bind': `/dac_utilizadors(@{${QUEM}})`,
+              'dac_DecididoPorContacto@odata.bind': '@null',
               dac_comentariodecisao: `@{if(empty(${COMENT}),'Sem comentário.',${COMENT})} (@{${SESSAO}?['dac_nome']}, Admin)`, dac_datadecisao: '@utcNow()',
             }, {}),
           },

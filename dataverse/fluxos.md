@@ -54,6 +54,7 @@ O serviço de hash é chamado pelo conector personalizado **DAC2627-ServicoHash*
 - `Validar` (Switch) recusa, por esta ordem: o perfil Cliente, um pedido que não está em Revisão, um pedido com decisão final, uma ação desconhecida, uma proposta feita por quem não é Gestor, uma decisão final tomada por quem não é Admin e uma rejeição sem justificação.
 - Proposta: grava a Decisão «Proposta: …», Proposta por, Comentário da proposta e Data da proposta. Decisão final: grava Aprovado ou Rejeitado, Decidido por, ComentarioDecisao (com o nome do Admin) e DataDecisao.
 - O perfil vem da sessão no Dataverse. A app só mostra os botões certos a cada perfil, mas não é ela que decide quem pode, porque o que vem da app pode ser forjado.
+- Desde 3/12/2026 a proposta limpa também `dac_propostaporcontacto` e a decisão limpa `dac_decididoporcontacto` (`@null`), para não ficar o autor antigo que veio do site.
 
 ## Testes de 20/11/2026
 
@@ -65,3 +66,37 @@ O serviço de hash é chamado pelo conector personalizado **DAC2627-ServicoHash*
 | PED-1182 | sem valor (Web API) | Erro, «Dados inválidos: o pedido não tem valor» |
 | PED-1179 | 100 outra vez (PATCH) | execução de 0,5 s que termina em `Terminar_nada_a_fazer`, sem mexer no pedido |
 | PED-1183 | 900, registado em nome do Cliente Demo (Web API) | Revisão, Aguarda decisão. O Notificar caiu no ramo Aguarda e enviou o aviso ao Gestor Demo |
+
+# Fluxos do site Power Pages (3/12/2026)
+
+Criados a 3/12/2026 por `dataverse/pp_fluxos.js` (Web API, com o separador aberto na organização), na solução DAC2627, com a referência de ligação `dac_dac2627dataverse`. Juntados ao site DAC2627 PP em **Configurar › Fluxos de cloud**, cada um com uma só função web. O endereço que o site chama é `/_api/cloudflow/v1.0/trigger/<id do fluxo>`.
+
+O gatilho é «When Power Pages calls a flow» (`kind: PowerPages`). A plataforma recusa com HTTP 403 quem não tem a função do fluxo, antes de o fluxo correr, e acrescenta ao corpo o `userId`, que é o id do contacto e não pode ser trocado pelo browser (teste de 3/12/2026, `claude/Power_Pages_teste_gatilho.md` no projeto). As entradas chegam com o nome interno (`text`, `text_1`, `text_2`): o browser envia `PedidoId`, `Acao` e `Comentario`. A resposta («Return value(s) to Power Pages», `kind: PowerPages`) leva só `resultado` ("ok" ou "erro") e `mensagem`.
+
+## PP_Pedido_Propor (função web Gestor)
+
+- Entradas: `PedidoId`, `Acao` (`aprovar` ou `rejeitar`) e `Comentario`.
+- Lê o contacto pelo `userId` e recusa um `PedidoId` que não tenha forma de GUID antes de ler o pedido.
+- `Validar` (Switch) recusa, por esta ordem: um pedido que não está em Revisão, um pedido com decisão final, uma ação desconhecida e uma proposta de rejeição sem comentário.
+- Grava a Decisão «Proposta: …», `dac_PropostaPorContacto` (o contacto), Comentário da proposta e Data da proposta, e limpa `dac_PropostaPor`. Uma proposta nova substitui a anterior (decisão do utilizador, 3/12/2026).
+
+## PP_Pedido_Decidir (função web Admin)
+
+- As mesmas entradas e a mesma validação. Rejeitar exige justificação.
+- Grava Aprovado ou Rejeitado, `dac_DecididoPorContacto`, ComentarioDecisao com «(nome, Admin, pelo site)» e DataDecisao, e limpa `dac_DecididoPor`.
+- O fluxo não lê funções web: quem chega ao fluxo já passou a verificação da plataforma. Por isso não precisa de ler `mspp_webrole`, que no modelo de dados melhorado é uma tabela virtual.
+
+O `DAC2627_Pedido_Notificar` trata a mudança de Decisão como na app, venha ela do site ou da app.
+
+## Testes de 3/12/2026 (site, contacto com as funções Cliente, Gestor e Admin)
+
+| Pedido | Passo | Resultado |
+|---|---|---|
+| PED-1188 | Novo pedido no site, 650 € | Gravado pela Web API do site. Classificar: Revisão, Aguarda decisão |
+| PED-1188 | Propor rejeitar com comentário vazio (chamada direta) | «Para propor a rejeição é preciso escrever o comentário.» |
+| — | Propor com `PedidoId` = `lixo` | «Pedido inválido.» |
+| PED-1188 | Propor aprovar, com comentário | Proposta: aprovar, Proposta por (site) = o contacto |
+| PED-1188 | Aprovar, com justificação | Aprovado, Decidido por (site) = o contacto |
+| PED-1188 | Rejeitar depois de aprovado (chamada direta) | «Este pedido já tem decisão final.» |
+| PED-1189 | Novo pedido no site, 800 €, propor rejeitar e rejeitar | Rejeitado. A limpeza com `@null` das colunas da app não deu erro. O botão Rejeitar sem justificação foi travado no browser e o foco foi para a caixa |
+

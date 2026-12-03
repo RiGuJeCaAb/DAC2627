@@ -32,6 +32,12 @@ Criadas na solução DAC2627 com o prefixo `dac`. Lidas a 16 de novembro de 2026
 
 Pesquisa rápida («Localização Rápida de Entidades Clientes Ativas»): procura por Nome, NIF e Email. Configurada à mão no designer da vista, porque a Web API recusa a alteração.
 
+**Power Pages (3/12/2026).** Coluna nova, criada pela Web API na solução (versão 1.0.0.11):
+
+| Coluna (nome a mostrar) | Nome lógico | Tipo | Notas |
+|---|---|---|---|
+| Contacto do site | `dac_contacto` | Pesquisa para Contacto | relação `dac_Contacto_Cliente`. Um contacto por cliente. É por ela que a permissão de tabela do site (âmbito Contacto) mostra a cada cliente só os seus dados |
+
 ## Pedido (`dac_pedido`, no Studio `Pedidos`)
 
 | Coluna (nome a mostrar) | Nome lógico | Tipo | Obrigatória | Limite / opções |
@@ -78,6 +84,17 @@ Criadas por `dataverse/revisao_modelo.js`. Registado por é escrito pela app ao 
 | Data da proposta | `dac_dataproposta` | Data e hora | |
 
 A Decisão ganhou duas opções: 774300003 «Proposta: aprovar» e 774300004 «Proposta: rejeitar». As três relações removem a ligação quando o utilizador é apagado.
+
+### Colunas do site Power Pages (3/12/2026)
+
+Criadas pela Web API na solução (versão 1.0.0.11). Escritas só pelos fluxos do site. Guardam o **contacto** que propôs ou decidiu pelo site, porque no site não há `dac_utilizador`.
+
+| Coluna (nome a mostrar) | Nome lógico | Tipo | Notas |
+|---|---|---|---|
+| Proposta por (site) | `dac_propostaporcontacto` | Pesquisa para Contacto | relação `dac_Contacto_Pedido_Proposta`, escrita pelo `PP_Pedido_Propor` |
+| Decidido por (site) | `dac_decididoporcontacto` | Pesquisa para Contacto | relação `dac_Contacto_Pedido_Decisao`, escrita pelo `PP_Pedido_Decidir` |
+
+As duas relações removem a ligação quando o contacto é apagado. Cada proposta ou decisão limpa a coluna do outro canal: o fluxo do site limpa `dac_propostapor` ou `dac_decididopor`, e o `DAC2627_Pedido_Decidir` da app limpa `dac_propostaporcontacto` ou `dac_decididoporcontacto`. Assim fica sempre um só autor da proposta e um só autor da decisão.
 
 Vistas públicas usadas no `Filter` da app: «Pedidos Pendentes» e «Pedidos Concluídos», com Estado igual a Ativo, o valor da escolha e DataPedido por ordem descendente.
 

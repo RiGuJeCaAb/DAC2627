@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-PT/1.1.0/). Versões da app em `nfVersao` (`App.Formulas`).
 
+## [Por lançar] · 3/12/2026 · site Power Pages (fora da app)
+
+- **Fluxos do site** (`dataverse/pp_fluxos.js`, novo): `PP_Pedido_Propor` (função web Gestor) e `PP_Pedido_Decidir` (função web Admin), com o gatilho «When Power Pages calls a flow». Validam no servidor as regras do `DAC2627_Pedido_Decidir`, gravam o contacto do site em «Proposta por (site)» ou «Decidido por (site)» e respondem só com `resultado` e `mensagem`. Uma proposta nova substitui a anterior. Testes de 3/12 em `dataverse/fluxos.md`.
+- `DAC2627_Pedido_Decidir` (`dataverse/revisao_fluxos.js`): a proposta e a decisão limpam também o autor vindo do site (`dac_propostaporcontacto`, `dac_decididoporcontacto`), para ficar um só autor. Já aplicado no ambiente.
+- Modelo (solução 1.0.0.11 no ambiente, ainda por exportar): `dac_contacto` em `dac_cliente`, `dac_propostaporcontacto` e `dac_decididoporcontacto` em `dac_pedido`, documentadas em `dataverse/schema.md`.
+
 ## [1.10.1] · 26/11/2026 · por colar
 
 - **Regiões vivas** (migração `m014`, regra `DAC305`). Nenhuma etiqueta de mensagem tinha `Live`, por isso o leitor de ecrã não anunciava «Serviço criado», a falha da API nem «Introduza o seu nome». Pôr `Live` nas etiquetas das faixas não chegava: as faixas aparecem e desaparecem, e a Microsoft pede a região viva sempre visível e com o `Live` fixo ([Microsoft Learn, live regions](https://learn.microsoft.com/power-apps/maker/canvas-apps/accessible-apps-live-regions)). Cada ecrã com mensagens ganha uma etiqueta anunciadora na raiz (1 × 1, texto transparente, sempre visível) com o `Text` da mensagem: `lblL1Anuncio`, `lblL2Anuncio`, `lblL3Anuncio`, `lblL3AnuncioErro` (Assertive, a falha da API), `lblL4Anuncio`, `lblL4dCAnuncio` e `lblL4dEAnuncio`. As faixas visíveis ficam iguais.
