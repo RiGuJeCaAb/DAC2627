@@ -12,10 +12,12 @@ verificar:           ## tudo o que o CI corre
 	$(PY) -m tools.dac lint --estrito
 	$(PY) -m tools.dac paleta --verificar
 	$(PY) -m tools.dac inventario --verificar
+	$(PY) -m ruff check tools tests
 	$(PY) -m pytest
 
 lint:
 	$(PY) -m tools.dac lint
+	$(PY) -m ruff check tools tests
 
 colar:               ## blocos para colar no Studio em build/colar/
 	$(PY) -m tools.dac colar

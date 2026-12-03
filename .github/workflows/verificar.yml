@@ -38,6 +38,9 @@ jobs:
           python -m tools.dac paleta --verificar
           python -m tools.dac inventario --verificar
 
+      - name: Lint do Python das ferramentas
+        run: python -m ruff check --output-format github tools tests
+
       - name: Testes das ferramentas
         run: python -m pytest
 

@@ -145,7 +145,8 @@ def cmd_lint(a) -> int:
     elif a.formato == "md":
         _p("| Gravidade | Regra | Onde | Mensagem |\n|---|---|---|---|")
         for x in achados:
-            _p(f"| {x.gravidade} | {x.regra} | `{x.onde}` | {x.mensagem.replace('|', '\\|')} |")
+            mensagem = x.mensagem.replace("|", "\\|")  # fora da f-string: barra invertida só é aceite nelas a partir do 3.12
+            _p(f"| {x.gravidade} | {x.regra} | `{x.onde}` | {mensagem} |")
     else:
         for x in achados:
             _p(f"{x.gravidade.upper():5} {x.regra} {x.onde}: {x.mensagem}")

@@ -6,8 +6,9 @@ ferramenta aparece no git como um diff mínimo, linha a linha.
 """
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import yaml
 
@@ -147,7 +148,7 @@ class Controlo:
 
     __slots__ = ("nome", "corpo", "caminho", "ecra", "pai")
 
-    def __init__(self, nome: str, corpo: dict, caminho: tuple[str, ...], ecra: str, pai: "Controlo | None"):
+    def __init__(self, nome: str, corpo: dict, caminho: tuple[str, ...], ecra: str, pai: Controlo | None):
         self.nome, self.corpo, self.caminho, self.ecra, self.pai = nome, corpo, caminho, ecra, pai
 
     @property

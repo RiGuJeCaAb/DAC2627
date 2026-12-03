@@ -84,7 +84,7 @@ class Config:
     excecoes: list[dict] = field(default_factory=list)
 
     @classmethod
-    def ler(cls, caminho: Path | None) -> "Config":
+    def ler(cls, caminho: Path | None) -> Config:
         import yaml
         if caminho is None or not caminho.exists():
             return cls()
@@ -203,7 +203,7 @@ class Analise:
         definidas: dict[str, set] = defaultdict(set)   # ecrã -> loc*
         globais, colecoes = set(), set()
         lidas: list[tuple[str, str, str]] = []
-        for caminho, d in self.docs.items():
+        for d in self.docs.values():
             for ecra_ou_app, corpo, onde_base in self._fontes_formulas(d):
                 for prop, fx in corpo:
                     try:
@@ -336,7 +336,7 @@ class Analise:
         rx_fonte = re.compile(r"\b(Filter|LookUp|Search|CountIf|SortByColumns)\(\s*'(" + fontes + r")'\s*,") if fontes else None
         rx_ref = re.compile(r"(?<![\w.'])((?:scr|con|lbl|btn|txt|ico|rec|gal|drp|cmb|frm|tmr|chk|img)[A-Z]\w*)")
         for d in self.docs.values():
-            for ecra_ou_app, props, base in self._fontes_formulas(d):
+            for _ecra_ou_app, props, base in self._fontes_formulas(d):
                 for prop, fx in props:
                     try:
                         cod = pafx.so_codigo(fx)

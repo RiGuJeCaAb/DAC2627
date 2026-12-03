@@ -23,8 +23,8 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
-from pathlib import Path
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from . import pafx, yamlio
 
@@ -135,7 +135,7 @@ def fontes_na_exportacao(raiz: Path) -> dict[str, str] | None:
     return out
 
 
-def verificar_fontes(guia: "Guia", fontes: list[Fonte], raiz: Path) -> list[str]:
+def verificar_fontes(guia: Guia, fontes: list[Fonte], raiz: Path) -> list[str]:
     """O que o lint não vê: uma fonte usada no código que falta na app, ou que aponta para outra tabela.
 
     Compara com a última exportação. A 10/11/2026 o lint estava a zero e o Studio mostrou 205 erros,

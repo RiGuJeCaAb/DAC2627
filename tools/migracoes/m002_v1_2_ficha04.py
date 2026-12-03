@@ -23,7 +23,8 @@ import sys
 from pathlib import Path
 
 from tools.dac import projeto, yamlio
-from tools.migracoes.m001_v1_1_qualidade import FORMULAS as FORMULAS_V11, _renomear
+from tools.migracoes.m001_v1_1_qualidade import FORMULAS as FORMULAS_V11
+from tools.migracoes.m001_v1_1_qualidade import _renomear
 
 VERSAO = "1.2.0"
 FORMULAS = FORMULAS_V11.replace('nfVersao = "1.1.0";', f'nfVersao = "{VERSAO}";')
