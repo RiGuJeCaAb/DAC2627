@@ -42,8 +42,8 @@ def localizar(raiz: Path, onde: str) -> tuple[str, int]:
         linhas = _linhas_de(f)
         for i, ln in enumerate(linhas, 1):
             if alvo and ln.strip().startswith(f"{alvo}:"):
-                return str(f.relative_to(raiz)), i
-        return str(f.relative_to(raiz)), 1
+                return f.relative_to(raiz).as_posix(), i
+        return f.relative_to(raiz).as_posix(), 1
     f = raiz / "src" / "screens" / f"{partes[0]}.pa.yaml"
     if not f.exists():
         return onde, 1
@@ -63,7 +63,7 @@ def localizar(raiz: Path, onde: str) -> tuple[str, int]:
                 if ln.strip().startswith(f"{partes[2]}:"):
                     linha = j + 1
                     break
-    return str(f.relative_to(raiz)), linha
+    return f.relative_to(raiz).as_posix(), linha
 
 
 # ---------------------------------------------------------------- validar
@@ -78,7 +78,7 @@ def cmd_validar(a) -> int:
     erros = avisos = 0
     ficheiros = projeto.ficheiros_src(raiz)
     for f in ficheiros:
-        rel = f.relative_to(raiz)
+        rel = f.relative_to(raiz).as_posix()
         try:
             d, tabs = yamlio.ler_tolerante(f)
         except yaml.YAMLError as e:
@@ -115,14 +115,14 @@ def cmd_formatar(a) -> int:
         if tabs:
             # Reescrever trocaria cada tabulador por um espaço sem ninguém dar por isso.
             saltados += 1
-            _p(f"não formatado (tabulador nas linhas {', '.join(map(str, tabs))}; corrija no Studio): {f.relative_to(raiz)}")
+            _p(f"não formatado (tabulador nas linhas {', '.join(map(str, tabs))}; corrija no Studio): {f.relative_to(raiz).as_posix()}")
             continue
         novo = yamlio.escrever_texto(d)
         if orig != novo:
             mudados += 1
             if not a.verificar:
                 f.write_text(novo, encoding="utf-8")
-            _p(("por formatar: " if a.verificar else "formatado: ") + str(f.relative_to(raiz)))
+            _p(("por formatar: " if a.verificar else "formatado: ") + f.relative_to(raiz).as_posix())
     return 1 if (saltados or (a.verificar and mudados)) else 0
 
 
@@ -254,7 +254,7 @@ def cmd_colar(a) -> int:
     (destino / "ORDEM.md").write_text(
         ordem_mod.gerar_md(guia, fontes, m.group(1) if m else str(cfg.get("versao", "")), pilulas, fora),
         encoding="utf-8")
-    _p(f"colar: {len(guia.ordem)} ecrã(s) em {destino.relative_to(raiz) if destino.is_relative_to(raiz) else destino}")
+    _p(f"colar: {len(guia.ordem)} ecrã(s) em {destino.relative_to(raiz).as_posix() if destino.is_relative_to(raiz) else destino}")
     _p("  Siga ORDEM.md: fontes de dados, App.Formulas na barra de fórmulas, ecrãs por esta ordem:")
     _p("  " + " → ".join(guia.ordem))
     for av in guia.avisos:
@@ -321,7 +321,7 @@ def cmd_inventario(a) -> int:
         return 0
     destino.parent.mkdir(exist_ok=True)
     destino.write_text(texto, encoding="utf-8")
-    _p(f"inventario: {destino.relative_to(raiz)} ({total} controlos)")
+    _p(f"inventario: {destino.relative_to(raiz).as_posix()} ({total} controlos)")
     return 0
 
 
@@ -363,7 +363,7 @@ def cmd_paleta(a) -> int:
             falhas += 1
     else:
         destino.write_text(texto, encoding="utf-8")
-        _p(f"paleta: {destino.relative_to(raiz)} ({len(tk) - 1} tokens, {falhas} par(es) abaixo de AA)")
+        _p(f"paleta: {destino.relative_to(raiz).as_posix()} ({len(tk) - 1} tokens, {falhas} par(es) abaixo de AA)")
     return 1 if falhas else 0
 
 
