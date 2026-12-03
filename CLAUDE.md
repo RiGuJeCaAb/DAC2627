@@ -9,7 +9,8 @@ make verificar        # validar + formatar --verificar + lint --estrito + paleta
 python -m tools.dac colar --estrito   # blocos para o Studio, ORDEM.md e verificação das fontes contra a exportação
 ```
 
-- Alterações em muitos controlos: escrever uma migração idempotente em `tools/migracoes/mNNN_*.py` (modelo: `m001`). Não editar à mão dezenas de ocorrências.
+- Em Windows não há `make`: correr diretamente os comandos do alvo `verificar` do `Makefile` (`python -m tools.dac validar`, `formatar --verificar`, `lint --estrito`, `paleta --verificar`, `inventario --verificar`, `python -m ruff check tools tests`, `python -m pytest`), ou `make PY=python` onde houver `make`. Instalar com `pip install -e ".[dev]"` dentro do `.venv`.
+- Alterações em muitos controlos: escrever uma migração idempotente em `tools/migracoes/mNNN_*.py` (modelo: `m001`; existem `m001` a `m005`, a próxima é `m006`). Não editar à mão dezenas de ocorrências.
 - Escrever `.pa.yaml` sempre através de `tools/dac/yamlio.py` (preserva o formato do Studio byte a byte). Para ler, as ferramentas usam `yamlio.ler_tolerante` (aceita tabuladores dentro de valores, como o Studio, e devolve as linhas para aviso). Uma migração usa `yamlio.ler`, estrito, porque reescreve o ficheiro. Converter fórmulas para PT com `tools/dac/pafx.py`, nunca com substituições de texto: estas trocam `,` também dentro de `"..."`.
 - `docs/inventario.md` e `docs/paleta.md` são gerados: `make docs`.
 - Para levar alterações ao Studio: `python -m tools.dac colar` e seguir `build/colar/ORDEM.md`. Não indicar outra ordem de colagem à mão: a ordem é calculada em `tools/dac/ordem.py` (quem envia variáveis por `Navigate` entra antes de quem as recebe). Uma fonte de dados nova entra em `dac.yaml › fontes` (há um teste que o exige).
@@ -44,7 +45,7 @@ python -m tools.dac colar --estrito   # blocos para o Studio, ORDEM.md e verific
 - Ficha 04: o separador Todos de `galL4Pedidos` mostra só pedidos ativos (`Estado = 'Estado (Pedidos)'.Ativo`), como a contagem do `btnL4SepTodos`. Pendentes e Concluídos usam as vistas do Dataverse no `Filter`.
 - Formulários clássicos: a largura dos cartões é por fórmula, para ficarem um por linha no telemóvel. Ficha 04 por `scrL4Pedidos.Size` (cliente 1/2/3 por linha, pedido 1/2); Ficha 02 pela largura do formulário, `If(Parent.Width < 560, Parent.Width - 1, RoundDown(Parent.Width / 2, 0) - 1)`, porque no tablet o painel ocupa só metade do ecrã. Descrição sempre `Parent.Width - 1`.
 - Complemento da Ficha 04 (ponto 8 do Lab 4): ecrã próprio `scrL4Complemento`, aberto pelo quinto cartão do ecrã inicial («Origens de dados»). Não é um botão dentro da Ficha 04. Duas vistas por `locL4bVista`: texto (o que é, modelo de serviço cloud, a favor, contra) e tabela com os sete critérios do enunciado e dois da perspetiva cloud (modelo de serviço, custo), aberta por um botão no fim do texto. Cada afirmação tem fonte Microsoft em `fontes`, e um teste exige que todas as fontes listadas sejam citadas. Textos com «: » no YAML vão entre aspas simples.
-- O texto do ponto 8 vive só em `conteudo/ponto8.yaml`. A `m004` gera o ecrã e `python -m tools.ponto8` gera o `.docx` para o docente. Mudar o texto lá e gerar os dois, nunca editar um só.
+- O texto do ponto 8 vive só em `conteudo/ponto8.yaml`. A `m004` gera o ecrã e `python -m tools.ponto8` gera o `.docx` para o docente (precisa de Node.js com o pacote npm `docx`; sai em `build/ponto8/`). Mudar o texto lá e gerar os dois, nunca editar um só.
 - Ficha 02: em modo de leitura o painel mostra a ficha `conL2Ficha` (cartões Fornecedor, Modelo de serviço e Estado com as cores das etiquetas da lista, descrição e «Quem gere o quê»), e o `frmL2Servico` só aparece a criar e a editar, com os rótulos em português (m005). Os cartões ficam lado a lado só com `conL2Ficha.Width >= 720` e não esticam na vertical: esticados, o contorno de baixo ficava cortado.
 - Ecrãs com muito texto: etiquetas com `AutoHeight` num contentor com `LayoutOverflow.Scroll`, e linhas de tabela com `Height = Max(<alturas das etiquetas>)`. Nada de galerias com `TemplateSize` fixo para texto de comprimento variável.
 - Nas partes A a G do Manual o aluno escreve as fórmulas à mão. O `dac colar` é só do repositório (parte H).
@@ -54,12 +55,17 @@ python -m tools.dac colar --estrito   # blocos para o Studio, ORDEM.md e verific
 - O Studio apaga ao guardar os valores por omissão (`TabIndex -1` e `Size 13` em etiquetas, `AccessibleLabel ""` e `TabIndex -1` em ícones e retângulos, `DropShadow.Light` em contentores). Não os escrever: `yamlio.OMISSAO` e o lint DAC504 tratam disso. Uma propriedade ausente vale o valor por omissão.
 - A exportação da solução leva a versão **publicada**. Depois de colar: guardar, publicar, exportar, `dac sincronizar`, `dac deriva`. A ordem de colagem está em `build/colar/ORDEM.md` (gerado por `dac colar`, calculado em `tools/dac/ordem.py`).
 - Contentores interiores com `DropShadow.None`; filhos de altura fixa com `FillPortions = 0`; etiquetas e ícones dentro de galerias com `OnSelect = Select(Parent)`.
+- Mudar a versão da app em três sítios ao mesmo tempo: `nfVersao` em `App.Formulas`, `dac.yaml › versao` (vai para o `ORDEM.md`) e `CHANGELOG.md`. O `version` do `pyproject.toml` é o das ferramentas e não acompanha a app.
+
+## Commits e PRs
+
+- Mensagens em pt-PT, com prefixo quando se aplica: `mNNN: …`, `sync: exportação 1.0.0.N (…)`, `vX.Y.Z: …`, `docs:`, `CI:`, `fix(scrNome):`.
+- Trabalho num ramo (`v1.4.0-ficha02`, `colar/ordem`) e PR com merge commit; o Sourcery revê, e as correções entram como commits seguintes.
 
 ## Sugestões de análise (em aberto)
 
 1. Filtros duplicados entre galerias e contagens (`galL2Servicos.Items`/`lblL2Contagem`, `galL3Publicacoes.Items`/`lblL3Contagem`): candidatos a funções definidas pelo utilizador em `App.Formulas`, confirmando primeiro no Studio que a delegação se mantém.
 2. Tamanhos de letra e espaçamentos como tokens (`nfTam*`), como já se faz com as cores.
 3. Delegação e desempenho com tabelas acima de 500 registos.
-4. Verificador na v1.4.0: 219 avisos (211 de tabulação, 8 de `AccessibleLabel`), todos de controlos decorativos com `TabIndex = -1` ou `AccessibleLabel ""` (ver `docs/alm.md`). Sobre a v1.2.0, mais 64 das etiquetas de texto do `scrL4Complemento` e 13 da ficha do serviço da Ficha 02 (`conL2Ficha`). Cores literais: zero.
 
 Ao propor alterações, mostre o excerto YAML antes e depois e indique o ecrã e o controlo. Responda em português de Portugal.
