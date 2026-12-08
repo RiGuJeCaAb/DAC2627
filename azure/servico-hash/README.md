@@ -52,7 +52,7 @@ Na app DACEventReq o cliente não escreve dados: descarrega a «Ficha de pedido 
 |---|---|
 | XLSX, ODS | Primeira folha, duas colunas Campo e Valor. Datas e horas do Excel e do Calc são convertidas. |
 | DOCX, ODT | Tabela de duas colunas, linhas «Campo: valor» ou, no Word, controlos de conteúdo etiquetados com o nome do campo. |
-| PDF | Campos de formulário com o nome canónico (`tipo_pedido`, `recurso`…), também dentro de fluxos de objetos comprimidos. |
+| PDF | Campos de formulário com o nome canónico (`tipo_pedido`, `recurso`…), também dentro de fluxos de objetos comprimidos. Campos planos de texto, como os da ficha modelo: hierarquias com `/Kids` e listas de escolha múltipla não são lidas (a confirmar com PDF gravados pelo Acrobat na prova de conceito). |
 | CSV, TXT, EML, MSG | Linhas «Campo: valor» ou «campo;valor». No EML lê a parte `text/plain`, em quoted-printable ou base64. No MSG do Outlook lê o corpo de texto da mensagem (ficheiro composto OLE). |
 | JPG, PNG, GIF, TIFF, HEIC, WEBP, JXL, DOC, RTF, PPTX, ODP | Sem leitura automática: responde 415 e o gestor lê o pedido. |
 
