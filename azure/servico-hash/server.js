@@ -2,16 +2,20 @@
 // APP DAC2627 · serviço de hash PBKDF2 para a revisão de pedidos (Azure App Service, Node.js, sem dependências).
 //   POST /api/hash       {"password"}                              → {"algoritmo","iteracoes","salt","hash"}
 //   POST /api/verificar  {"password","salt","hash","iteracoes"}    → {"valido": true|false}
+//   POST /api/ler-ficha  {"nome","conteudo" (base64)}               → {"lido","formato","sha256","tamanho","campos","em_falta","avisos"}
 //   GET  /api/estado                                                → {"estado":"ok"}  (sem chave, para a verificação de saúde)
 // Autenticação: cabeçalho x-api-key igual à definição DAC_CHAVE_API da aplicação web (nunca no código nem no git).
 // As respostas e os registos nunca contêm a password.
 const http = require('node:http');
 const crypto = require('node:crypto');
 const pbkdf2 = require('./pbkdf2');
+const ficha = require('./ficha');
 
 const CHAVE = process.env.DAC_CHAVE_API || '';
 const PORTA = process.env.PORT || 8080;
 const MAX_CORPO = 4096;
+// 20 MB em base64 ocupam cerca de 26,7 MB, mais o nome e as aspas do JSON.
+const MAX_CORPO_FICHA = 28 * 1000 * 1000;
 
 function responder(res, status, corpo) {
   const json = JSON.stringify(corpo);
@@ -26,25 +30,49 @@ function chaveValida(req) {
   return crypto.timingSafeEqual(recebida, esperada);
 }
 
-function lerJson(req) {
+// Resolve com o objeto JSON, com null se não for JSON válido, ou com { demasiadoGrande: true }.
+function lerJson(req, max = MAX_CORPO) {
   return new Promise((resolve) => {
-    let dados = '';
+    const partes = [];
+    let tamanho = 0;
+    let terminado = false;
     req.on('data', (parte) => {
-      dados += parte;
-      if (dados.length > MAX_CORPO) { req.destroy(); resolve(null); }
+      if (terminado) return;
+      tamanho += parte.length;
+      if (tamanho > max) { terminado = true; partes.length = 0; resolve({ demasiadoGrande: true }); req.resume(); return; }
+      partes.push(parte);
     });
-    req.on('end', () => { try { resolve(JSON.parse(dados)); } catch { resolve(null); } });
-    req.on('error', () => resolve(null));
+    req.on('end', () => { if (terminado) return; try { resolve(JSON.parse(Buffer.concat(partes).toString('utf8'))); } catch { resolve(null); } });
+    req.on('error', () => { if (!terminado) resolve(null); });
   });
+}
+
+async function lerFicha(req, res) {
+  const corpo = await lerJson(req, MAX_CORPO_FICHA);
+  if (corpo && corpo.demasiadoGrande) return responder(res, 413, { erro: 'O ficheiro passa os 20 MB.' });
+  if (!corpo || typeof corpo.nome !== 'string' || typeof corpo.conteudo !== 'string') {
+    return responder(res, 400, { erro: 'O corpo tem de ser JSON com "nome" e "conteudo" (base64).' });
+  }
+  const b64 = corpo.conteudo.replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64)) return responder(res, 400, { erro: 'O conteúdo não está em base64.' });
+  try {
+    const r = ficha.lerFicha(corpo.nome, Buffer.from(b64, 'base64'));
+    console.log(`ficha lida (${r.formato}, ${r.tamanho} bytes, ${r.lido ? 'completa' : `faltam ${r.em_falta.length}, avisos ${r.avisos.length}`})`);
+    return responder(res, 200, r);
+  } catch (e) {
+    if (e instanceof ficha.ErroFicha) return responder(res, e.status, { erro: e.message });
+    throw e;
+  }
 }
 
 async function tratar(req, res) {
   const rota = (req.url || '').split('?')[0];
   if (req.method === 'GET' && rota === '/api/estado') return responder(res, 200, { estado: 'ok' });
-  if (req.method !== 'POST' || !['/api/hash', '/api/verificar'].includes(rota)) return responder(res, 404, { erro: 'Rota inexistente.' });
-  if (!chaveValida(req)) return responder(res, 401, { erro: 'Chave em falta ou inválida.' });
+  if (req.method !== 'POST' || !['/api/hash', '/api/verificar', '/api/ler-ficha'].includes(rota)) return responder(res, 404, { erro: 'Rota inexistente.' });
+  if (!chaveValida(req)) { req.resume(); return responder(res, 401, { erro: 'Chave em falta ou inválida.' }); }
+  if (rota === '/api/ler-ficha') return lerFicha(req, res);
   const corpo = await lerJson(req);
-  if (!corpo) return responder(res, 400, { erro: 'O corpo tem de ser JSON (até 4 KB).' });
+  if (!corpo || corpo.demasiadoGrande) return responder(res, 400, { erro: 'O corpo tem de ser JSON (até 4 KB).' });
 
   if (rota === '/api/hash') {
     const problema = pbkdf2.validarPassword(corpo.password);
@@ -67,7 +95,7 @@ const servidor = http.createServer((req, res) => {
   tratar(req, res).catch(() => responder(res, 500, { erro: 'Erro interno.' }));
 });
 if (require.main === module) {
-  if (!CHAVE) console.warn('Aviso: DAC_CHAVE_API não está definida, todas as chamadas a /api/hash e /api/verificar devolvem 401.');
+  if (!CHAVE) console.warn('Aviso: DAC_CHAVE_API não está definida, todas as chamadas a /api/hash, /api/verificar e /api/ler-ficha devolvem 401.');
   servidor.listen(PORTA, () => console.log(`servico-hash à escuta na porta ${PORTA}`));
 }
 module.exports = servidor;

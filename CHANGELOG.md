@@ -2,6 +2,12 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-PT/1.1.0/). Versões da app em `nfVersao` (`App.Formulas`).
 
+## [Por lançar] · 8/12/2026 · serviço de hash: leitura da ficha de pedido (DACEventReq)
+
+- **`POST /api/ler-ficha`** no `azure/servico-hash/` (novo `ficha.js` e `zip.js`, sem dependências): lê a «Ficha de pedido GesEventos» em XLSX, ODS, DOCX, ODT, PDF preenchível, CSV, TXT e EML e devolve os campos normalizados, o que falta, os avisos e o SHA-256 do ficheiro. Imagens, DOC, RTF, MSG, PPTX e ODP respondem 415 (o gestor lê). Limite de 20 MB, defesa contra bombas ZIP e PDF protegidos. Chamada pela ação HTTP do fluxo, porque o conector personalizado só aceita cerca de 3 MB por pedido.
+- Fichas modelo em `azure/servico-hash/fichas/`, geradas por `gerar_fichas.js`. 19 testes novos em `test/ficha.test.js`, que incluem as fichas modelo preenchidas e um PDF com os campos comprimidos. Fora deste repositório, as fichas foram também preenchidas com python-docx, openpyxl e pypdf e convertidas pelo LibreOffice, e todas foram lidas.
+- Ainda por publicar no App Service (`zip` com `zip.js` e `ficha.js`, ver o README).
+
 ## [Por lançar] · 3/12/2026 · site Power Pages (fora da app)
 
 - **Fluxos do site** (`dataverse/pp_fluxos.js`, novo): `PP_Pedido_Propor` (função web Gestor) e `PP_Pedido_Decidir` (função web Admin), com o gatilho «When Power Pages calls a flow». Validam no servidor as regras do `DAC2627_Pedido_Decidir`, gravam o contacto do site em «Proposta por (site)» ou «Decidido por (site)» e respondem só com `resultado` e `mensagem`. Uma proposta nova substitui a anterior. Testes de 3/12 em `dataverse/fluxos.md`.
