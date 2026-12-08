@@ -7,6 +7,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-PT/1.1.0/). Versões d
 - **Fluxos do site** (`dataverse/pp_fluxos.js`, novo): `PP_Pedido_Propor` (função web Gestor) e `PP_Pedido_Decidir` (função web Admin), com o gatilho «When Power Pages calls a flow». Validam no servidor as regras do `DAC2627_Pedido_Decidir`, gravam o contacto do site em «Proposta por (site)» ou «Decidido por (site)» e respondem só com `resultado` e `mensagem`. Uma proposta nova substitui a anterior. Testes de 3/12 em `dataverse/fluxos.md`.
 - `DAC2627_Pedido_Decidir` (`dataverse/revisao_fluxos.js`): a proposta e a decisão limpam também o autor vindo do site (`dac_propostaporcontacto`, `dac_decididoporcontacto`), para ficar um só autor. Já aplicado no ambiente.
 - Modelo (solução 1.0.0.11 no ambiente, ainda por exportar): `dac_contacto` em `dac_cliente`, `dac_propostaporcontacto` e `dac_decididoporcontacto` em `dac_pedido`, documentadas em `dataverse/schema.md`.
+- `docs/seguranca.md` (novo): o que está bem na segurança da Ficha 04 · Revisão e quatro lacunas, com proposta e testes. As colunas da decisão e do processamento aceitam escrita direta de quem tem escrita em Pedido, sem passar pelos fluxos. O «Registado por» é escrito pela app. A visibilidade do perfil Cliente na app é só filtro da galeria. As permissões de tabela e a Web API do site estão por confirmar. A segurança de coluna não se aplica a administradores de sistema, por isso só protege num ambiente partilhado.
 
 ## [1.10.1] · 26/11/2026 · por colar
 

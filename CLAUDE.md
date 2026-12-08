@@ -24,6 +24,7 @@ python -m tools.dac colar --estrito   # blocos para o Studio, ORDEM.md e verific
 - `msapp/` e `solution/`: exportação em bruto. Não editar; atualizar só com `python -m tools.dac sincronizar <zip>`.
 - `tools/legacy/gen.py`: obsoleto, já não gera o estado de `src/`. Não correr.
 - `docs/alm.md`: o ciclo Studio ⇄ git; `docs/regras-lint.md`: códigos DACnnn.
+- `docs/seguranca.md`: segurança da Ficha 04 · Revisão (o que está bem, lacunas, proposta e testes). Uma coluna que «só os fluxos escrevem» tem de ter segurança de coluna, senão é só convenção.
 
 ## Convenções da app
 
