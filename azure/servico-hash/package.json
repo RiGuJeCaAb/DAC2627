@@ -6,6 +6,6 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/pbkdf2.test.js test/servidor.test.js"
+    "test": "node --test test/pbkdf2.test.js test/servidor.test.js test/leitura.test.js"
   }
 }

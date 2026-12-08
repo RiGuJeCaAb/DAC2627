@@ -35,3 +35,24 @@ test('password curta e corpo inválido devolvem 400', async () => {
   const r = await fetch(base + '/api/hash', { method: 'POST', headers: { 'x-api-key': 'chave-de-teste-local' }, body: 'não é json' });
   assert.strictEqual(r.status, 400);
 });
+
+// ---------- /api/ler-ficha (APP DACEventReq) ----------
+const enviarFicha = (corpo, nome, chave = 'chave-de-teste-local') =>
+  fetch(base + '/api/ler-ficha', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'x-api-key': chave, ...(nome ? { 'x-nome-ficheiro': encodeURIComponent(nome) } : {}) }, body: corpo });
+
+test('ler-ficha: lê um TXT de ponta a ponta, com nome acentuado no cabeçalho', async () => {
+  const r = await enviarFicha(Buffer.from('Cliente: Ribeira\nData: 2027-01-12\nRecursos: Sala Atlântico\n'), 'Pedido Atlântico.txt');
+  assert.strictEqual(r.status, 200);
+  const j = await r.json();
+  assert.strictEqual(j.nome, 'Pedido Atlântico.txt');
+  assert.deepStrictEqual(j.campos, { cliente: 'Ribeira', data: '2027-01-12', recursos: 'Sala Atlântico' });
+});
+
+test('ler-ficha: 401 sem chave, 400 sem nome, 415 tipo errado, 413 acima de 20 MB', async () => {
+  assert.strictEqual((await enviarFicha(Buffer.from('x'), 'a.txt', '')).status, 401);
+  assert.strictEqual((await enviarFicha(Buffer.from('x'), '')).status, 400);
+  assert.strictEqual((await enviarFicha(Buffer.from('x'), 'a.exe')).status, 415);
+  assert.strictEqual((await enviarFicha(Buffer.alloc(20 * 1000 * 1000 + 1), 'a.pdf')).status, 413);
+  const q = await fetch(base + '/api/ler-ficha?nome=f.txt', { method: 'POST', headers: { 'x-api-key': 'chave-de-teste-local' }, body: 'Cliente: Q\n' });
+  assert.strictEqual((await q.json()).campos.cliente, 'Q');
+});
