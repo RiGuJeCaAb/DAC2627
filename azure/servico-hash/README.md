@@ -37,7 +37,7 @@ curl -s https://$APP.azurewebsites.net/api/estado
 ## Testes
 
 ```bash
-npm test          # 32 testes: 8 do hash (vetor do RFC 7914, salts, validações, 401, ponta a ponta) e 24 da leitura de fichas
+npm test          # 34 testes: 8 do hash (vetor do RFC 7914, salts, validações, 401, ponta a ponta) e 26 da leitura de fichas
 node gerar_hash.js   # hash e salt de uma password, lida sem eco, para criar o primeiro Admin à mão
 node gerar_fichas.js # volta a gerar as fichas modelo em fichas/
 ```
@@ -56,7 +56,7 @@ Na app DACEventReq o cliente não escreve dados: descarrega a «Ficha de pedido 
 | CSV, TXT, EML, MSG | Linhas «Campo: valor» ou «campo;valor». No EML lê a parte `text/plain`, em quoted-printable ou base64. No MSG do Outlook lê o corpo de texto da mensagem (ficheiro composto OLE). |
 | JPG, PNG, GIF, TIFF, HEIC, WEBP, JXL, DOC, RTF, PPTX, ODP | Sem leitura automática: responde 415 e o gestor lê o pedido. |
 
-**Respostas de erro.** 400 corpo inválido, 401 chave em falta, 413 ficheiro acima de 20 MB (decimais, como o controlo de anexos), 415 formato sem leitura, 422 ficheiro danificado, protegido por palavra-passe ou que descomprimido passa 60 MB (defesa contra bombas ZIP).
+**Respostas de erro.** 400 corpo inválido, 401 chave em falta, 413 ficheiro acima de 20 MB (decimais, como o controlo de anexos), 415 formato sem leitura, 503 já há duas fichas a ser lidas (com `Retry-After: 5`, a política de repetição da ação HTTP volta a tentar), 422 ficheiro danificado, protegido por palavra-passe ou que descomprimido passa 60 MB (defesa contra bombas ZIP).
 
 **Porque a ação HTTP e não o conector personalizado.** Um conector personalizado aceita no máximo 3 182 218 bytes por pedido ([Microsoft Learn, perguntas frequentes dos conectores personalizados](https://learn.microsoft.com/connectors/custom-connectors/faq)), e um ficheiro de 20 MB em base64 ocupa cerca de 26,7 MB. Por isso o fluxo chama esta rota com a ação HTTP, cujo limite é 100 MB por mensagem ([Microsoft Learn, limites dos fluxos](https://learn.microsoft.com/power-automate/limits-and-config#message-size)). As duas são premium: a licença que já corre o conector do hash cobre também a ação HTTP. A chave vai no cabeçalho `x-api-key` a partir de uma variável de ambiente do tipo segredo ou de uma entrada segura, com as entradas e saídas da ação marcadas como seguras, para não aparecer no histórico.
 

@@ -340,44 +340,72 @@ function textoEml(buf) {
     const s = parte.search(/\r?\n\r?\n/);
     if (s < 0) continue;
     const pc = parte.slice(0, s).replace(/\r?\n[ \t]+/g, ' ');
-    if (/content-type:\s*text\/plain/i.test(pc)) return descodificarParte(pc, parte.slice(s).replace(/^\r?\n\r?\n/, ''));
+    if (/content-type:\s*text\/plain/i.test(pc) && !/content-disposition:\s*attachment/i.test(pc)) return descodificarParte(pc, parte.slice(s).replace(/^\r?\n\r?\n/, ''));
   }
   return '';
 }
 
 // ---------- MSG (OLE / Compound File Binary) ----------
+// Leitura mínima e defensiva: só a geometria da norma [MS-CFB] (versão 3 com setores de 512 bytes, versão 4 com 4096),
+// cadeias de setores sem repetições e sem setores fora do ficheiro, para um MSG malicioso não esgotar a memória.
+const FIM_CADEIA = 0xfffffffa;
 function textoMsg(buf) {
-  if (buf.length < 512 || buf.readUInt32LE(0) !== 0xe011cfd0 || buf.readUInt32LE(4) !== 0xe11ab1a1) throw new ErroFicha('O ficheiro MSG não é um ficheiro composto OLE.');
-  const tamSetor = 1 << buf.readUInt16LE(30);
-  const tamMini = 1 << buf.readUInt16LE(32);
+  const mau = (m = 'O ficheiro MSG está danificado.') => new ErroFicha(m);
+  if (buf.length < 512 || buf.readUInt32LE(0) !== 0xe011cfd0 || buf.readUInt32LE(4) !== 0xe11ab1a1) throw mau('O ficheiro MSG não é um ficheiro composto OLE.');
+  const versao = buf.readUInt16LE(26);
+  const deslocSetor = buf.readUInt16LE(30);
+  if (!((versao === 3 && deslocSetor === 9) || (versao === 4 && deslocSetor === 12)) || buf.readUInt16LE(32) !== 6) throw mau();
+  const tamSetor = 1 << deslocSetor;
+  const tamMini = 64;
+  const totalSetores = Math.floor(buf.length / tamSetor) - 1; // o cabeçalho ocupa o primeiro setor
   const nFat = buf.readUInt32LE(44);
+  if (nFat === 0 || nFat > totalSetores) throw mau();
   const dirIni = buf.readUInt32LE(48);
   const corteMini = buf.readUInt32LE(56);
   const miniFatIni = buf.readUInt32LE(60);
-  let difat = buf.readUInt32LE(68);
-  const setor = (n) => 512 + n * tamSetor;
+  const setor = (n) => {
+    if (n >= totalSetores) throw mau();
+    return (n + 1) * tamSetor;
+  };
+  // Cadeia de setores a partir de `ini`, recusando ciclos e setores inexistentes.
+  const cadeia = (ini, tabela, limite) => {
+    const r = [];
+    const vistos = new Set();
+    for (let s = ini; s < FIM_CADEIA; s = tabela[s]) {
+      if (s >= limite || vistos.has(s) || s >= tabela.length) throw mau();
+      vistos.add(s); r.push(s);
+    }
+    return r;
+  };
   const fatSetores = [];
   for (let i = 0; i < 109 && fatSetores.length < nFat; i++) fatSetores.push(buf.readUInt32LE(76 + i * 4));
-  for (let guarda = 0; difat < 0xfffffffa && fatSetores.length < nFat && guarda < 10000; guarda++) {
+  const difatVistos = new Set();
+  for (let difat = buf.readUInt32LE(68); difat < FIM_CADEIA && fatSetores.length < nFat;) {
+    if (difatVistos.has(difat)) throw mau();
+    difatVistos.add(difat);
     const off = setor(difat);
     for (let i = 0; i < tamSetor / 4 - 1 && fatSetores.length < nFat; i++) fatSetores.push(buf.readUInt32LE(off + i * 4));
     difat = buf.readUInt32LE(off + tamSetor - 4);
   }
-  const fat = [];
-  for (const s of fatSetores) { const off = setor(s); for (let i = 0; i < tamSetor / 4 && off + i * 4 + 4 <= buf.length; i++) fat.push(buf.readUInt32LE(off + i * 4)); }
-  const cadeia = (ini, tabela) => { const r = []; for (let s = ini, g = 0; s < 0xfffffffa && g < tabela.length + 1; s = tabela[s], g++) r.push(s); return r; };
-  const lerCadeia = (ini) => Buffer.concat(cadeia(ini, fat).map((s) => buf.subarray(setor(s), setor(s) + tamSetor)));
+  if (new Set(fatSetores).size !== fatSetores.length) throw mau();
+  const fat = new Uint32Array(fatSetores.length * (tamSetor / 4));
+  fatSetores.forEach((s, k) => { const off = setor(s); for (let i = 0; i < tamSetor / 4; i++) fat[k * (tamSetor / 4) + i] = buf.readUInt32LE(off + i * 4); });
+  const lerCadeia = (ini) => Buffer.concat(cadeia(ini, fat, totalSetores).map((s) => buf.subarray(setor(s), setor(s) + tamSetor)));
   const dir = lerCadeia(dirIni);
   const entradas = [];
   for (let off = 0; off + 128 <= dir.length; off += 128) {
-    const nLen = dir.readUInt16LE(off + 64);
+    const nLen = Math.min(64, dir.readUInt16LE(off + 64));
     entradas.push({ nome: dir.toString('utf16le', off, off + Math.max(0, nLen - 2)), tipo: dir[off + 66], ini: dir.readUInt32LE(off + 116), tam: dir.readUInt32LE(off + 120) });
   }
   const raiz = entradas[0];
-  const miniFat = []; if (miniFatIni < 0xfffffffa) { const b = lerCadeia(miniFatIni); for (let i = 0; i + 4 <= b.length; i += 4) miniFat.push(b.readUInt32LE(i)); }
-  const miniStream = raiz && raiz.ini < 0xfffffffa ? lerCadeia(raiz.ini) : Buffer.alloc(0);
+  let miniFat = new Uint32Array(0);
+  if (miniFatIni < FIM_CADEIA) { const b = lerCadeia(miniFatIni); miniFat = new Uint32Array(b.length >> 2); for (let i = 0; i < miniFat.length; i++) miniFat[i] = b.readUInt32LE(i * 4); }
+  const miniStream = raiz && raiz.ini < FIM_CADEIA ? lerCadeia(raiz.ini) : Buffer.alloc(0);
   const conteudo = (e) => {
-    if (e.tam < corteMini) return Buffer.concat(cadeia(e.ini, miniFat).map((s) => miniStream.subarray(s * tamMini, (s + 1) * tamMini))).subarray(0, e.tam);
+    if (e.tam > buf.length) throw mau();
+    if (e.tam < corteMini) {
+      return Buffer.concat(cadeia(e.ini, miniFat, Math.floor(miniStream.length / tamMini)).map((s) => miniStream.subarray(s * tamMini, (s + 1) * tamMini))).subarray(0, e.tam);
+    }
     return lerCadeia(e.ini).subarray(0, e.tam);
   };
   // Corpo de texto: propriedade PR_BODY (0x1000) em Unicode (001F) ou ANSI (001E), só no armazenamento de topo.

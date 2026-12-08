@@ -87,7 +87,22 @@ function responderFicha(res, nome, buf) {
 
 // Duas formas de envio. Binária (recomendada para a ação HTTP do Power Automate: sem os 33 % do base64)
 // ou JSON com o conteúdo em base64 (cómoda para testes e para o conector personalizado, até ~3 MB).
+// No F1 (1 GB, um núcleo partilhado) só se leem duas fichas ao mesmo tempo: a terceira recebe 503 e o fluxo
+// volta a tentar (política de repetição da ação HTTP). Assim um pico de envios não esgota a memória.
+const MAX_FICHAS_EM_CURSO = 2;
+let fichasEmCurso = 0;
+
 async function lerFicha(req, res) {
+  if (fichasEmCurso >= MAX_FICHAS_EM_CURSO) {
+    req.resume();
+    res.setHeader('Retry-After', '5');
+    return responder(res, 503, { erro: 'O serviço está a ler outras fichas. Tenta de novo dentro de segundos.' });
+  }
+  fichasEmCurso++;
+  try { return await lerFichaAgora(req, res); } finally { fichasEmCurso--; }
+}
+
+async function lerFichaAgora(req, res) {
   if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) {
     const nome = nomeDoPedido(req);
     if (!nome) { req.resume(); return responder(res, 400, { erro: 'Falta o nome do ficheiro (cabeçalho x-nome-ficheiro ou ?nome=).' }); }

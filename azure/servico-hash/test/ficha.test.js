@@ -208,6 +208,25 @@ test('MSG danificado dá 422 ou fica por ler, nunca erro interno', () => {
   if (r) assert.strictEqual(r.lido, false);
 });
 
+test('MSG malicioso (setor gigante, cadeia cíclica) é recusado sem esgotar memória', () => {
+  const base = msg('Data: 22/12/2026');
+  const gigante = Buffer.from(base); gigante.writeUInt16LE(24, 30);
+  assert.throws(() => lerFicha('g.msg', gigante), (e) => e instanceof ErroFicha && e.status === 422);
+  const ciclo = Buffer.from(base); ciclo.writeUInt32LE(2, 512 + 2 * 4); // o setor 2 aponta para si próprio
+  assert.throws(() => lerFicha('c.msg', ciclo), (e) => e instanceof ErroFicha && e.status === 422);
+  const fatRepetida = Buffer.from(base); fatRepetida.writeUInt32LE(2, 44); fatRepetida.writeUInt32LE(0, 80);
+  assert.throws(() => lerFicha('f.msg', fatRepetida), (e) => e instanceof ErroFicha);
+});
+
+test('EML: um anexo text/plain não substitui o corpo da mensagem', () => {
+  const eml = Buffer.from([
+    'Subject: Pedido', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="b"', '',
+    '--b', 'Content-Type: text/plain; charset=utf-8', 'Content-Disposition: attachment; filename="outro.txt"', '', 'Data: 01/01/2020', '',
+    '--b', 'Content-Type: text/plain; charset=utf-8', '', 'Data: 22/12/2026', '', '--b--', ''
+  ].join('\r\n'));
+  assert.strictEqual(lerFicha('p.eml', eml).campos.data, '2026-12-22');
+});
+
 test('as quatro fichas modelo em fichas/ abrem e vêm em branco', () => {
   const fs = require('node:fs');
   const path = require('node:path');
