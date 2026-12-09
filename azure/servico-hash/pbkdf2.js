@@ -15,8 +15,10 @@ const MAX_PASSWORD = 128;
 
 function validarPassword(password) {
   if (typeof password !== 'string') return 'A password tem de ser texto.';
-  if (password.length < MIN_PASSWORD) return `A password tem de ter pelo menos ${MIN_PASSWORD} caracteres.`;
-  if (password.length > MAX_PASSWORD) return `A password não pode ter mais de ${MAX_PASSWORD} caracteres.`;
+  // conta pontos de código Unicode e não unidades UTF-16, para um emoji contar como um caráter
+  const comprimento = Array.from(password).length;
+  if (comprimento < MIN_PASSWORD) return `A password tem de ter pelo menos ${MIN_PASSWORD} caracteres.`;
+  if (comprimento > MAX_PASSWORD) return `A password não pode ter mais de ${MAX_PASSWORD} caracteres.`;
   return null;
 }
 

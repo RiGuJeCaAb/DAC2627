@@ -5,7 +5,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/pt-PT/1.1.0/). Versões d
 ## [Por lançar] · 9/12/2026 · serviço de hash: mínimo de 15 carateres
 
 - **Serviço de hash** (`azure/servico-hash/pbkdf2.js`): `/api/hash` passa a recusar passwords com menos de 15 carateres (era 8), como pede a revisão 4 do NIST SP 800-63B quando a password é o único fator. Continua sem regras de composição e com o máximo de 128. O `/api/verificar` não muda, por isso as passwords já guardadas continuam a entrar. Testes de fronteira (14, 15, 128 e 129) em `test/pbkdf2.test.js` e um caso de 14 carateres no servidor. `gerar_hash.js` e a descrição do conector (`connector/servico_hash.swagger.json`) atualizados. Pedido do plano da DACEventReq (incremento 1).
-- Efeito na Ficha 04 · Revisão: o fluxo `DAC2627_Utilizador_DefinirPassword` ainda valida 8 carateres, por isso uma password nova entre 8 e 14 carateres passa na app e é recusada pelo serviço, e a app mostra «Não foi possível definir a password». O conector publicado só muda a descrição se for atualizado no portal.
+- **Contagem por carateres Unicode**: o mínimo e o máximo contam pontos de código (`Array.from(password).length`) e não unidades UTF-16, para um emoji contar como um caráter. Teste com 8, 15 e 128 emoji.
+- **Ficha 04 · Revisão alinhada (v1.10.2, `m015`)**: o `scrL4Conta` passa a pedir 15 a 128 carateres na password nova e na password definida pelo Admin, e o fluxo `DAC2627_Utilizador_DefinirPassword` (`dataverse/revisao_fluxos.js`) recusa abaixo de 15 com a mensagem da regra, em vez do erro genérico do serviço. Para chegar ao ambiente: correr de novo o `revisao_fluxos.js` na consola e colar o `scrL4Conta` e a `App.Formulas` (`python -m tools.dac colar`). O início de sessão não muda, por isso as passwords já guardadas continuam a entrar. O conector publicado só muda a descrição se for atualizado no portal.
 
 ## [Por lançar] · 3/12/2026 · site Power Pages (fora da app)
 
