@@ -187,7 +187,7 @@ const PROPRIO = `equals(toLower(${ALVO}),toLower(${SESSAO}?['dac_utilizadorid'])
 const definirPassword = def({}, gatilhoApp([
   ['Token', 'Testemunho de sessão devolvido pelo fluxo Entrar'],
   ['UtilizadorId', 'GUID do utilizador a alterar (vazio = o próprio)'],
-  ['NovaPassword', 'Nova password, entre 8 e 128 caracteres'],
+  ['NovaPassword', 'Nova password, entre 15 e 128 caracteres'],
   ['PasswordAtual', 'Password atual (obrigatória quando é o próprio)'],
 ]), {
   Tentar: {
@@ -198,8 +198,8 @@ const definirPassword = def({}, gatilhoApp([
       Alvo: { runAfter: { Sem_sessao: ['Succeeded'] }, type: 'Compose', inputs: `@if(empty(trim(coalesce(${ENTRADA(1)},''))),${SESSAO}?['dac_utilizadorid'],trim(${ENTRADA(1)}))` },
       Tamanho_invalido: {
         runAfter: { Alvo: ['Succeeded'] }, type: 'If',
-        expression: { or: [{ less: [`@length(coalesce(${ENTRADA(2)},''))`, 8] }, { greater: [`@length(coalesce(${ENTRADA(2)},''))`, 128] }] },
-        ...recusar('A nova password tem de ter entre 8 e 128 caracteres.', 'tamanho'), else: { actions: {} },
+        expression: { or: [{ less: [`@length(coalesce(${ENTRADA(2)},''))`, 15] }, { greater: [`@length(coalesce(${ENTRADA(2)},''))`, 128] }] },
+        ...recusar('A nova password tem de ter entre 15 e 128 caracteres.', 'tamanho'), else: { actions: {} },
       },
       E_o_proprio: {
         runAfter: { Tamanho_invalido: ['Succeeded'] }, type: 'If',
