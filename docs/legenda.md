@@ -650,13 +650,13 @@ A app tem 12 ecrãs e 587 controlos. Para cada elemento, a legenda diz o que é,
 | `conL4dUtilAcoes` | Contentor | `conL4dUtilForm` | Contentor horizontal | F11.5 |
 | `btnL4dUtilGuardar` | Botão | `conL4dUtilAcoes` | Botão «Guardar»: grava no Dataverse; muda locL4dMsgTipo, locL4dUtil | F11.5 |
 | `btnL4dUtilDesbloquear` | Botão | `conL4dUtilAcoes` | Botão «Desbloquear»: grava no Dataverse; muda locL4dMsgTipo, locL4dUtil | F11.5 |
-| `lblL4dUtilPassRot` | Etiqueta | `conL4dUtilForm` | Texto fixo «Definir a password (mínimo 8 caracteres)» | F11.5 |
+| `lblL4dUtilPassRot` | Etiqueta | `conL4dUtilForm` | Texto fixo «Definir a password (mínimo 15 caracteres)» | F11.5 |
 | `txtL4dUtilPassword` | Caixa de texto | `conL4dUtilForm` | Entrada de texto (password): Nova password do utilizador | F11.5 |
 | `btnL4dUtilDefinir` | Botão | `conL4dUtilForm` | Botão «Definir password»: chama o fluxo DAC2627_Utilizador_DefinirPassword; volta a ler os dados; muda locL4dMsgTipo, locL4dUtil | F11.5 |
 | `conL4dVistaPassword` | Contentor | `conConteudoL4dC` | Contentor vertical, caixa com contorno | F11.5 |
 | `lblL4dPassAtualRot` | Etiqueta | `conL4dVistaPassword` | Texto fixo «Password atual» | F11.5 |
 | `txtL4dPassAtual` | Caixa de texto | `conL4dVistaPassword` | Entrada de texto (password): Password atual | F11.5 |
-| `lblL4dPassNovaRot` | Etiqueta | `conL4dVistaPassword` | Texto fixo «Nova password (8 a 128 caracteres)» | F11.5 |
+| `lblL4dPassNovaRot` | Etiqueta | `conL4dVistaPassword` | Texto fixo «Nova password (15 a 128 caracteres)» | F11.5 |
 | `txtL4dPassNova` | Caixa de texto | `conL4dVistaPassword` | Entrada de texto (password): Nova password | F11.5 |
 | `lblL4dPassConfirmaRot` | Etiqueta | `conL4dVistaPassword` | Texto fixo «Confirmar a nova password» | F11.5 |
 | `txtL4dPassConfirma` | Caixa de texto | `conL4dVistaPassword` | Entrada de texto (password): Confirmar a nova password | F11.5 |

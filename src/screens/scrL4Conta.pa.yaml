@@ -509,7 +509,7 @@ Screens:
                                     Color: =nfTextoSuave
                                     FocusedBorderThickness: =2
                                     FontWeight: =FontWeight.Semibold
-                                    Text: ="Definir a password (mínimo 8 caracteres)"
+                                    Text: ="Definir a password (mínimo 15 caracteres)"
                               - txtL4dUtilPassword:
                                   Control: Classic/TextInput@2.3.2
                                   Properties:
@@ -531,7 +531,7 @@ Screens:
                                   Properties:
                                     BorderColor: =nfAzul
                                     Color: =nfAzul
-                                    DisplayMode: =If(IsBlank(locL4dUtil) || Len(txtL4dUtilPassword.Text) < 8, DisplayMode.Disabled, DisplayMode.Edit)
+                                    DisplayMode: =If(IsBlank(locL4dUtil) || Len(txtL4dUtilPassword.Text) < 15, DisplayMode.Disabled, DisplayMode.Edit)
                                     Fill: =Color.White
                                     Height: =44
                                     HoverColor: =nfAzul
@@ -614,7 +614,7 @@ Screens:
                               Color: =nfTextoSuave
                               FocusedBorderThickness: =2
                               FontWeight: =FontWeight.Semibold
-                              Text: ="Nova password (8 a 128 caracteres)"
+                              Text: ="Nova password (15 a 128 caracteres)"
                         - txtL4dPassNova:
                             Control: Classic/TextInput@2.3.2
                             Properties:
@@ -665,8 +665,8 @@ Screens:
                               HoverFill: =nfAzul
                               OnSelect: |-
                                 =If(
-                                    Len(txtL4dPassNova.Text) < 8 || Len(txtL4dPassNova.Text) > 128,
-                                    UpdateContext({locL4dMsgTipo: "erro", locL4dTimer: false, locL4dMsg: "A nova password tem de ter entre 8 e 128 caracteres."}),
+                                    Len(txtL4dPassNova.Text) < 15 || Len(txtL4dPassNova.Text) > 128,
+                                    UpdateContext({locL4dMsgTipo: "erro", locL4dTimer: false, locL4dMsg: "A nova password tem de ter entre 15 e 128 caracteres."}),
                                     txtL4dPassNova.Text <> txtL4dPassConfirma.Text,
                                     UpdateContext({locL4dMsgTipo: "erro", locL4dTimer: false, locL4dMsg: "A confirmação não é igual à nova password."}),
                                     With(

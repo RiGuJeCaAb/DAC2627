@@ -22,16 +22,17 @@ test('sem chave ou com chave errada devolve 401', async () => {
 });
 
 test('hash e verificação de ponta a ponta', async () => {
-  const h = await (await post('/api/hash', { password: 'Revisao-2026' })).json();
+  const h = await (await post('/api/hash', { password: 'Revisao-2026-segura' })).json();
   assert.strictEqual(h.iteracoes, 600000);
-  assert.ok(!JSON.stringify(h).includes('Revisao-2026'));
-  const ok = await (await post('/api/verificar', { password: 'Revisao-2026', salt: h.salt, hash: h.hash, iteracoes: h.iteracoes })).json();
-  const ko = await (await post('/api/verificar', { password: 'revisao-2026', salt: h.salt, hash: h.hash, iteracoes: h.iteracoes })).json();
+  assert.ok(!JSON.stringify(h).includes('Revisao-2026-segura'));
+  const ok = await (await post('/api/verificar', { password: 'Revisao-2026-segura', salt: h.salt, hash: h.hash, iteracoes: h.iteracoes })).json();
+  const ko = await (await post('/api/verificar', { password: 'revisao-2026-segura', salt: h.salt, hash: h.hash, iteracoes: h.iteracoes })).json();
   assert.deepStrictEqual([ok.valido, ko.valido], [true, false]);
 });
 
 test('password curta e corpo inválido devolvem 400', async () => {
   assert.strictEqual((await post('/api/hash', { password: 'curta' })).status, 400);
+  assert.strictEqual((await post('/api/hash', { password: 'catorze-carat' + 'e' })).status, 400);
   const r = await fetch(base + '/api/hash', { method: 'POST', headers: { 'x-api-key': 'chave-de-teste-local' }, body: 'não é json' });
   assert.strictEqual(r.status, 400);
 });

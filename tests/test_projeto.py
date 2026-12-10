@@ -267,16 +267,18 @@ def test_migracao_m009_idempotente_e_tres_modos(tmp_path):
     from tools.migracoes import m012_v1_9_1_verificador as m12
     from tools.migracoes import m013_v1_10_ecra_conta as m13
     from tools.migracoes import m014_v1_10_1_regioes_vivas as m14
+    from tools.migracoes import m015_v1_10_2_password_15 as m15
     antes = {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
     # a m009 gera os três modos (e o scrL4Entrar), a m010 e a m011 dão-lhes o aspeto e a m012 acerta o que o
     # Verificador apontou: a cadeia é que tem de ser idempotente. A m013 reescreve o scrL4Conta de raiz e a m014
-    # volta a pôr-lhe a anunciadora.
+    # volta a pôr-lhe a anunciadora. A m015 sobe o mínimo da password para 15.
     m.main(raiz)
     m10.main(raiz)
     m11.main(raiz)
     m12.main(raiz)
     m13.main(raiz)
     m14.main(raiz)
+    m15.main(raiz)
     assert antes == {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
     ecras = raiz / "src" / "screens"
     # o Melhoramento e a Revisão são modos do scrL4Pedidos, não ecrãs
@@ -396,9 +398,11 @@ def test_migracao_m013_ecra_conta(tmp_path):
     shutil.copytree(projeto.RAIZ / "src", raiz / "src")
     from tools.migracoes import m013_v1_10_ecra_conta as m
     from tools.migracoes import m014_v1_10_1_regioes_vivas as m14
+    from tools.migracoes import m015_v1_10_2_password_15 as m15
     antes = {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
     m.main(raiz)
     m14.main(raiz)      # a m013 escreve o scrL4Conta de raiz; a m014 repõe a anunciadora (cadeia idempotente)
+    m15.main(raiz)      # e a m015 repõe o mínimo de 15 carateres na password
     assert antes == {f: f.read_text(encoding="utf-8") for f in projeto.ficheiros_src(raiz)}
     ecras = raiz / "src" / "screens"
     ped = (ecras / "scrL4Pedidos.pa.yaml").read_text(encoding="utf-8")

@@ -7,7 +7,7 @@ const pbkdf2 = require('./pbkdf2');
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
 rl._writeToOutput = (s) => { if (s.includes('Password')) process.stdout.write(s); };
-rl.question('Password (8 a 128 caracteres): ', (password) => {
+rl.question('Password (15 a 128 caracteres): ', (password) => {
   rl.close();
   process.stdout.write('\n');
   const problema = pbkdf2.validarPassword(password);

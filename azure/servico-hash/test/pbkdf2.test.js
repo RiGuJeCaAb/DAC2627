@@ -24,7 +24,16 @@ test('vetor de referência do RFC 7914 (PBKDF2-HMAC-SHA256, 1 iteração)', () =
 
 test('valida a password e os parâmetros', () => {
   assert.ok(p.validarPassword('curta'));
-  assert.strictEqual(p.validarPassword('comprida1'), null);
+  // NIST SP 800-63B rev. 4: 14 carateres recusa, 15 aceita, 128 aceita, 129 recusa
+  assert.ok(p.validarPassword('a'.repeat(14)));
+  assert.strictEqual(p.validarPassword('a'.repeat(15)), null);
+  assert.strictEqual(p.validarPassword('a'.repeat(128)), null);
+  assert.ok(p.validarPassword('a'.repeat(129)));
+  assert.ok(p.validarPassword('comprida1'));
+  // carateres fora do plano básico (emoji) contam como um: 8 emoji são 16 unidades UTF-16 mas 8 carateres
+  assert.ok(p.validarPassword('\u{1F511}'.repeat(8)));
+  assert.strictEqual(p.validarPassword('\u{1F511}'.repeat(15)), null);
+  assert.strictEqual(p.validarPassword('\u{1F511}'.repeat(128)), null);
   assert.throws(() => p.verificar('x', 'c2FsdHNhbHQ=', 'AAAA', 600000));
   assert.throws(() => p.verificar('x', 'c2FsdHNhbHQ=', Buffer.alloc(32).toString('base64'), 10));
 });

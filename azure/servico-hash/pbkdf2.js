@@ -9,11 +9,16 @@ const BYTES_SALT = 16;
 const BYTES_HASH = 32;
 const MIN_ITERACOES = 100000;
 const MAX_ITERACOES = 2000000;
+// NIST SP 800-63B, revisão 4: mínimo de 15 carateres quando a password é o único fator, sem regras de composição.
+const MIN_PASSWORD = 15;
+const MAX_PASSWORD = 128;
 
 function validarPassword(password) {
   if (typeof password !== 'string') return 'A password tem de ser texto.';
-  if (password.length < 8) return 'A password tem de ter pelo menos 8 caracteres.';
-  if (password.length > 128) return 'A password não pode ter mais de 128 caracteres.';
+  // conta pontos de código Unicode e não unidades UTF-16, para um emoji contar como um caráter
+  const comprimento = Array.from(password).length;
+  if (comprimento < MIN_PASSWORD) return `A password tem de ter pelo menos ${MIN_PASSWORD} caracteres.`;
+  if (comprimento > MAX_PASSWORD) return `A password não pode ter mais de ${MAX_PASSWORD} caracteres.`;
   return null;
 }
 
@@ -34,4 +39,4 @@ function verificar(password, saltB64, hashB64, iteracoes) {
   return crypto.timingSafeEqual(calculado, esperado);
 }
 
-module.exports = { ALGORITMO, ITERACOES, validarPassword, gerar, verificar };
+module.exports = { ALGORITMO, ITERACOES, MIN_PASSWORD, MAX_PASSWORD, validarPassword, gerar, verificar };
