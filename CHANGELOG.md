@@ -2,6 +2,19 @@
 
 Formato: [Keep a Changelog](https://keepachangelog.com/pt-PT/1.1.0/). Versões da app em `nfVersao` (`App.Formulas`).
 
+## [Por lançar] · 29/12/2026 · serviço de hash: leitura das fichas num fio à parte
+
+Vem da revisão geral da DACEventReq. As rotas, os corpos e as respostas não mudam, por isso nem a app nem os fluxos têm de ser alterados.
+
+- **Leitura fora do processo principal** (`azure/servico-hash/ficha_fio.js`, novo): cada ficha é lida num `worker_thread`, uma de cada vez, com um prazo de 20 segundos e 384 MB de memória para o fio. Antes, um ficheiro demorado parava também a confirmação das palavras-passe. Passado o prazo, ou a memória, a resposta é 422 e o gestor lê o pedido. O zip de publicação passa a ter **seis** ficheiros: sem o `ficha_fio.js` o serviço não arranca.
+- **Memória com PDF** (`ficha.js`): as imagens deixam de ser percorridas como se fossem texto e as strings saltam-se sem as descodificar. Num ensaio local, um PDF hostil de 69 kB passou de um pico de 1987 MB para 236 MB, e um de 42 kB com uma imagem 4K de 873 MB para 136 MB.
+- **PDF gravado por acrescento**, como faz o Firefox: vale a última versão de cada campo. Um PDF com a ficha preenchida e outra em branco devolve a preenchida.
+- **Word e ODT**: as dicas de «Como preencher» deixam de contar como respostas, também com as linhas opcionais apagadas, e um campo da tabela por preencher fica vazio. Dois parágrafos na mesma célula ficam separados por um espaço.
+- **ODS**: só conta a primeira folha, como no XLSX. **Datas do Excel** com hora à tarde ficam no próprio dia.
+- **Tipo e horário**: «Sala e equipamento» deixa de ser lido como «Reserva de sala», e o horário aceita «das 9h às 17h» e «9:00 até 17:00».
+- `gerar_hash.js`: ao apagar uma letra, a palavra-passe já não aparece no ecrã.
+- 14 testes novos, 48 no total.
+
 ## [Por lançar] · 9/12/2026 · serviço de hash: mínimo de 15 carateres
 
 - **Serviço de hash** (`azure/servico-hash/pbkdf2.js`): `/api/hash` passa a recusar passwords com menos de 15 carateres (era 8), como pede a revisão 4 do NIST SP 800-63B quando a password é o único fator. Continua sem regras de composição e com o máximo de 128. O `/api/verificar` não muda, por isso as passwords já guardadas continuam a entrar. Testes de fronteira (14, 15, 128 e 129) em `test/pbkdf2.test.js` e um caso de 14 carateres no servidor. `gerar_hash.js` e a descrição do conector (`connector/servico_hash.swagger.json`) atualizados. Pedido do plano da DACEventReq (incremento 1).

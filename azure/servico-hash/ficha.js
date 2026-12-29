@@ -63,6 +63,14 @@ function textoWord(xml) {
   return t;
 }
 
+// Junta os «Rótulo: valor» escritos fora da tabela, só para os campos que a tabela não tem. Na ficha oficial as dicas
+// de «Como preencher» têm a mesma forma («Pessoas: Número inteiro…») e não são respostas.
+const DICAS = new Set(['Número inteiro de pessoas previstas.', 'Projetor, microfones, mesas… o que precisares além do recurso.', 'Tudo o que a equipa deva saber.', 'Telefone ou e-mail para a equipa falar contigo.'].map(normalizar));
+function juntarSoltos(pares, soltos) {
+  const naTabela = new Set(pares.map(([r]) => campoDoRotulo(r)));
+  return pares.concat(soltos.filter(([r, v]) => !naTabela.has(campoDoRotulo(r)) && !DICAS.has(normalizar(v))));
+}
+
 function paresDocx(arq) {
   const doc = arq.get('word/document.xml');
   if (!doc) throw new ErroFicha('O DOCX não tem word/document.xml.');
@@ -81,14 +89,15 @@ function paresDocx(arq) {
   }
   // 3) parágrafos fora das tabelas com «Rótulo: valor»
   const semTabelas = xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, '');
-  for (const p of semTabelas.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) pares.push(...paresDeLinhas(textoWord(p[0])));
-  return pares;
+  const soltos = [];
+  for (const p of semTabelas.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) soltos.push(...paresDeLinhas(textoWord(p[0])));
+  return juntarSoltos(pares, soltos);
 }
 
 function textoOdf(xml) {
   return desescapar(xml
     .replace(/<text:s(?:\s+text:c="(\d+)")?\s*\/>/g, (m, n) => ' '.repeat(Number(n || 1)))
-    .replace(/<text:(tab|line-break)\s*\/>/g, ' ')
+    .replace(/<text:(tab|line-break)\s*\/>|<\/text:(?:p|h)>/g, ' ')
     .replace(/<[^>]+>/g, ''));
 }
 
@@ -108,7 +117,8 @@ function celulaOds(atributos, interior) {
 function paresOdf(arq, folha) {
   const c = arq.get('content.xml');
   if (!c) throw new ErroFicha('O ficheiro OpenDocument não tem content.xml.');
-  const xml = c.toString('utf8');
+  const tudo = c.toString('utf8');
+  const xml = folha ? (/<table:table[ >][\s\S]*?<\/table:table>/.exec(tudo)?.[0] ?? '') : tudo; // no ODS só conta a primeira folha
   const pares = [];
   for (const linha of xml.matchAll(/<table:table-row[ >][\s\S]*?<\/table:table-row>/g)) {
     const celulas = [];
@@ -117,12 +127,13 @@ function paresOdf(arq, folha) {
     }
     const cheias = celulas.filter(Boolean);
     if (cheias.length >= 2) pares.push([cheias[0], cheias[1]]);
+    else if (cheias.length === 1 && celulas.length >= 2) pares.push([cheias[0], '']); // campo da tabela por preencher
   }
-  if (!folha) {
-    const semTabelas = xml.replace(/<table:table[ >][\s\S]*?<\/table:table>/g, '');
-    for (const p of semTabelas.matchAll(/<text:(p|h)[ >][\s\S]*?<\/text:\1>/g)) pares.push(...paresDeLinhas(textoOdf(p[0])));
-  }
-  return pares;
+  if (folha) return pares;
+  const semTabelas = xml.replace(/<table:table[ >][\s\S]*?<\/table:table>/g, '');
+  const soltos = [];
+  for (const p of semTabelas.matchAll(/<text:(p|h)[ >][\s\S]*?<\/text:\1>/g)) soltos.push(...paresDeLinhas(textoOdf(p[0])));
+  return juntarSoltos(pares, soltos);
 }
 
 function colunaDe(ref) {
@@ -204,18 +215,23 @@ function descodificarBytesPdf(buf) {
   return buf.toString('latin1');
 }
 
+// Posição do «)» que fecha a string que começa em i, sem a descodificar.
+function fimStringPdf(txt, i) {
+  let nivel = 0;
+  for (let j = i; j < txt.length; j++) {
+    const c = txt[j];
+    if (c === '\\') { j++; continue; }
+    if (c === '(') nivel++;
+    else if (c === ')' && --nivel === 0) return j;
+  }
+  return txt.length;
+}
+
 function lerStringPdf(txt, i) {
   // devolve [valor, fim] para uma string literal (…) ou hexadecimal <…> que começa em i
   if (txt[i] === '(') {
-    let nivel = 0;
-    let j = i;
-    for (; j < txt.length; j++) {
-      const c = txt[j];
-      if (c === '\\') { j++; continue; }
-      if (c === '(') nivel++;
-      else if (c === ')' && --nivel === 0) break;
-    }
-    return [textoPdfLiteral(txt.slice(i + 1, j)), j + 1];
+    const j = fimStringPdf(txt, i);
+    return [textoPdfLiteral(txt.slice(i + 1, Math.min(j, i + 20001))), j + 1];
   }
   if (txt[i] === '<' && txt[i + 1] !== '<') {
     const j = txt.indexOf('>', i);
@@ -226,17 +242,36 @@ function lerStringPdf(txt, i) {
   return [null, i + 1];
 }
 
-// Percorre o texto e devolve os dicionários «<< … >>» (incluindo os interiores), saltando as strings.
+// Troca o conteúdo dos fluxos por espaços, sem mudar as posições: um «(» solto no meio do desenho da página fazia saltar
+// os objetos seguintes, e é no fim do ficheiro que os leitores que gravam por acrescento põem os valores.
+const cabecalhoFluxo = (txt, i) => { const antes = txt.slice(Math.max(0, i - 400), i); return antes.slice(antes.lastIndexOf('obj') + 3); };
+function semFluxosPdf(txt) {
+  const re = /(?<!end)stream\r?\n/g;
+  let saida = '';
+  let desde = 0;
+  let m;
+  while ((m = re.exec(txt))) {
+    const ini = m.index + m[0].length;
+    const fim = txt.indexOf('endstream', ini);
+    if (fim < 0) break;
+    const cab = cabecalhoFluxo(txt, m.index);
+    if (!/\/ObjStm\b/.test(cab) || /\/Filter\b/.test(cab)) { saida += txt.slice(desde, ini) + ' '.repeat(fim - ini); desde = fim; }
+    re.lastIndex = fim + 9;
+  }
+  return saida + txt.slice(desde);
+}
+
+// Percorre o texto e devolve os dicionários «<< … >>» (incluindo os interiores), com a posição, saltando as strings.
 function dicionariosPdf(txt) {
   const pilha = [];
   const dicts = [];
   for (let i = 0; i < txt.length; i++) {
     const c = txt[i];
-    if (c === '(') { i = lerStringPdf(txt, i)[1] - 1; continue; }
+    if (c === '(') { i = fimStringPdf(txt, i); continue; }
     if (c === '%' && !pilha.length) { const fim = txt.indexOf('\n', i); i = fim < 0 ? txt.length : fim; continue; }
     if (c === '<' && txt[i + 1] === '<') { pilha.push(i); i++; continue; }
     if (c === '<') { const fim = txt.indexOf('>', i); if (fim > 0) i = fim; continue; }
-    if (c === '>' && txt[i + 1] === '>' && pilha.length) { const ini = pilha.pop(); dicts.push(txt.slice(ini, i + 2)); i++; }
+    if (c === '>' && txt[i + 1] === '>' && pilha.length) { const ini = pilha.pop(); dicts.push({ pos: ini, d: txt.slice(ini, i + 2) }); i++; }
   }
   return dicts;
 }
@@ -246,7 +281,7 @@ function chavePdf(dict, chave) {
   let nivel = 0;
   for (let i = 0; i < dict.length; i++) {
     const c = dict[i];
-    if (c === '(') { i = lerStringPdf(dict, i)[1] - 1; continue; }
+    if (c === '(') { i = fimStringPdf(dict, i); continue; }
     if (c === '<' && dict[i + 1] === '<') { nivel++; i++; continue; }
     if (c === '>' && dict[i + 1] === '>') { nivel--; i++; continue; }
     if (c === '<') { const fim = dict.indexOf('>', i); if (fim > 0) i = fim; continue; }
@@ -265,7 +300,9 @@ function paresPdf(buf) {
   if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') throw new ErroFicha('O ficheiro não é um PDF válido.');
   const bruto = buf.toString('latin1');
   if (/\/Encrypt\b/.test(bruto)) throw new ErroFicha('O PDF está protegido. Guarda a ficha sem palavra-passe e carrega-a de novo.');
-  const partes = [bruto];
+  const semFluxos = semFluxosPdf(bruto);
+  const dicts = dicionariosPdf(semFluxos);
+  const gravacoes = [...semFluxos.matchAll(/%%EOF/g)].map((x) => x.index);
   let inflado = 0;
   const re = /\/FlateDecode[\s\S]{0,400}?stream\r?\n/g;
   let m;
@@ -278,18 +315,23 @@ function paresPdf(buf) {
     try {
       const out = zlib.inflateSync(buf.subarray(ini, fim), { maxOutputLength: resta, finishFlush: zlib.constants.Z_SYNC_FLUSH });
       inflado += out.length;
-      partes.push(out.toString('latin1'));
+      for (const { d } of dicionariosPdf(out.toString('latin1'))) dicts.push({ pos: ini, d });
     } catch (e) {
       if (e && e.code === 'ERR_BUFFER_TOO_LARGE') throw new ErroFicha('O PDF descomprimido passa o limite.');
     }
     re.lastIndex = fim;
   }
-  const dicts = partes.flatMap(dicionariosPdf).filter((d) => d.includes('/T')).sort((a, b) => a.length - b.length);
+  // O mesmo campo pode estar mais de uma vez, quando o PDF foi gravado por acrescento: vale a versão mais perto do fim.
   const pares = [];
-  for (const d of dicts) {
+  const vistos = new Map(); // nome → gravação mais recente em que aparece
+  let g = gravacoes.length;
+  for (const { pos, d } of dicts.filter((x) => x.d.includes('/T')).sort((a, b) => b.pos - a.pos)) {
+    while (g > 0 && gravacoes[g - 1] > pos) g--;
     const nome = chavePdf(d, 'T');
+    if (!nome || (vistos.has(nome) && vistos.get(nome) !== g)) continue;
+    vistos.set(nome, g);
     const valor = chavePdf(d, 'V');
-    if (nome && valor !== null && valor !== 'Off') pares.push([nome, valor]);
+    if (valor !== null && valor !== 'Off') pares.push([nome, valor]);
   }
   return pares;
 }
@@ -306,7 +348,7 @@ function textoDe(buf) {
 function paresDeLinhas(texto) {
   const pares = [];
   for (const linha of String(texto).split(/\r?\n/)) {
-    const m = /^\s*([^:;\t]{1,40}?)\s*[:;\t]\s*(.*)$/.exec(linha);
+    const m = /^([^:;\t]{1,40}?)\s*[:;\t]\s*(.*)$/.exec(linha.trim());
     if (m && m[2].trim()) pares.push([m[1].replace(/^"|"$/g, ''), m[2].trim().replace(/^"(.*)"$/, '$1')]);
   }
   return pares;
@@ -420,7 +462,7 @@ function textoMsg(buf) {
 // ---------- normalização e validação ----------
 
 function dataDeSerie(n) {
-  const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000);
+  const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000);
   return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
 }
 function horaDeFracao(f) {
@@ -453,8 +495,12 @@ function normalizarHora(v) {
 
 function normalizarTipo(v) {
   const n = normalizar(v);
-  if (/sala|reserva|espaco/.test(n)) return 'Reserva de sala';
-  if (/equip|requisi|material/.test(n)) return 'Requisição de equipamento';
+  const sala = /sala|espaco/.test(n);
+  const equipamento = /equip|material/.test(n);
+  if (sala && equipamento) return 'Sala e equipamento';
+  if (equipamento) return 'Requisição de equipamento';
+  if (sala || /reserva/.test(n)) return 'Reserva de sala';
+  if (/requisi/.test(n)) return 'Requisição de equipamento';
   return null;
 }
 
@@ -471,7 +517,7 @@ function interpretar(pares) {
   const campos = {};
   const avisos = [];
   if (bruto.horario !== undefined && (bruto.hora_inicio === undefined || bruto.hora_fim === undefined)) {
-    const partes = comoTexto(bruto.horario).split(/\s*(?:-|–|—|\bate\b|\baté\b|\ba\b|\bàs\b)\s*/i).filter(Boolean);
+    const partes = comoTexto(bruto.horario).replace(/^das\s+/i, '').split(/\s*(?:[-–—]|(?<!\p{L})(?:até|ate|às|as|a)(?!\p{L}))\s*/iu).filter(Boolean);
     if (partes.length === 2) { bruto.hora_inicio ??= partes[0]; bruto.hora_fim ??= partes[1]; }
   }
   if (bruto.tipo_pedido !== undefined) {

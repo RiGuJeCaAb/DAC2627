@@ -11,6 +11,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const pbkdf2 = require('./pbkdf2');
 const ficha = require('./ficha');
+const { lerFichaNoFio } = require('./ficha_fio');
 
 const CHAVE = process.env.DAC_CHAVE_API || '';
 const PORTA = process.env.PORT || 8080;
@@ -74,9 +75,13 @@ function nomeDoPedido(req) {
   return nome.replace(/[\\/\0\r\n]/g, '_').slice(0, 255);
 }
 
-function responderFicha(res, nome, buf) {
+// As leituras fazem-se uma de cada vez: dois fios ao mesmo tempo podiam passar o 1 GB do F1.
+let vez = Promise.resolve();
+const naVez = (f) => { const p = vez.then(f); vez = p.catch(() => {}); return p; };
+
+async function responderFicha(res, nome, buf) {
   try {
-    const r = ficha.lerFicha(nome, buf);
+    const r = await naVez(() => lerFichaNoFio(nome, buf));
     console.log(`ficha lida (${r.formato}, ${r.tamanho} bytes, ${r.lido ? 'completa' : `faltam ${r.em_falta.length}, avisos ${r.avisos.length}`})`);
     return responder(res, 200, r);
   } catch (e) {
@@ -87,8 +92,8 @@ function responderFicha(res, nome, buf) {
 
 // Duas formas de envio. Binária (recomendada para a ação HTTP do Power Automate: sem os 33 % do base64)
 // ou JSON com o conteúdo em base64 (cómoda para testes e para o conector personalizado, até ~3 MB).
-// No F1 (1 GB, um núcleo partilhado) só se leem duas fichas ao mesmo tempo: a terceira recebe 503 e o fluxo
-// volta a tentar (política de repetição da ação HTTP). Assim um pico de envios não esgota a memória.
+// No F1 (1 GB, um núcleo partilhado) só se aceitam duas fichas ao mesmo tempo, uma a ler e outra à espera: a terceira
+// recebe 503 e o fluxo volta a tentar (política de repetição da ação HTTP). Assim um pico de envios não esgota a memória.
 const MAX_FICHAS_EM_CURSO = 2;
 let fichasEmCurso = 0;
 
