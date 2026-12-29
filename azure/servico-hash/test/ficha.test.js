@@ -237,6 +237,101 @@ test('as quatro fichas modelo em fichas/ abrem e vêm em branco', () => {
   }
 });
 
+// ---------- ajustes de 29/12, depois de ler as fichas oficiais preenchidas só com o obrigatório ----------
+
+const DICAS = [['Tipo de pedido (obrigatório)', 'Reserva de sala, Requisição de equipamento ou Sala e equipamento.'], ['Pessoas', 'Número inteiro de pessoas previstas.'],
+  ['Equipamento extra', 'Projetor, microfones, mesas… o que precisares além do recurso.'], ['Observações', 'Tudo o que a equipa deva saber.'], ['Contacto', 'Telefone ou e-mail para a equipa falar contigo.']];
+const SO_OBRIGATORIOS = [['Campo', 'Valor'], ['Tipo de pedido', 'Requisição de equipamento'], ['Recurso', 'Projetor portátil'], ['Data', '21/01/2027'], ['Início', '10:00'], ['Fim', '12:00'],
+  ['Pessoas', ''], ['Equipamento extra', ''], ['Observações', ''], ['Contacto', '']];
+const LIDO_SO_OBRIGATORIOS = { tipo_pedido: 'Requisição de equipamento', recurso: 'Projetor portátil', data: '2027-01-21', hora_inicio: '10:00', hora_fim: '12:00' };
+
+test('as dicas de «Como preencher» do Word e do ODT não são respostas', () => {
+  const pw = (t) => `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
+  const word = `<w:document><w:body><w:tbl>${SO_OBRIGATORIOS.map(([a, b]) => `<w:tr><w:tc>${pw(a)}</w:tc><w:tc>${pw(b)}</w:tc></w:tr>`).join('')}</w:tbl>${pw('Como preencher')}${DICAS.map(([r, d]) => pw(`${r}: ${d}`)).join('')}</w:body></w:document>`;
+  const po = (t) => `<text:p text:style-name="P">${t}</text:p>`;
+  const odt = `<office:document-content><office:body><office:text><table:table table:name="Pedido">${SO_OBRIGATORIOS.map(([a, b]) => `<table:table-row><table:table-cell office:value-type="string">${po(a)}</table:table-cell><table:table-cell office:value-type="string">${po(b)}</table:table-cell></table:table-row>`).join('')}</table:table>${po('Como preencher')}${DICAS.map(([r, d]) => po(`${r}: ${d}`)).join('')}</office:text></office:body></office:document-content>`;
+  for (const [nome, buf] of [['f.docx', escreverZip([{ nome: 'word/document.xml', dados: word }])], ['f.odt', escreverZip([{ nome: 'content.xml', dados: odt }])]]) {
+    const r = lerFicha(nome, buf);
+    assert.deepStrictEqual(r.campos, LIDO_SO_OBRIGATORIOS, nome);
+    assert.deepStrictEqual(r.avisos, [], nome);
+    assert.strictEqual(r.lido, true, nome);
+  }
+});
+
+test('os parágrafos «Rótulo: valor» continuam a contar para o que a tabela não tem', () => {
+  const p = (t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+  const doc = `<w:document><w:body><w:tbl><w:tr><w:tc>${p('Sala')}</w:tc><w:tc>${p('Auditório')}</w:tc></w:tr></w:tbl>${p('Tipo: reserva de sala')}${p('Data: 21/01/2027')}${p('Horário: das 9h30 às 12h')}</w:body></w:document>`;
+  const r = lerFicha('f.docx', escreverZip([{ nome: 'word/document.xml', dados: doc }]));
+  assert.deepStrictEqual(r.campos, { tipo_pedido: 'Reserva de sala', recurso: 'Auditório', data: '2027-01-21', hora_inicio: '09:30', hora_fim: '12:00' });
+  assert.strictEqual(r.lido, true);
+});
+
+test('as três opções do tipo de pedido', () => {
+  const tipo = (t) => lerFicha('p.txt', Buffer.from(`Tipo de pedido: ${t}\n`)).campos.tipo_pedido;
+  assert.deepStrictEqual(['Reserva de sala', 'Requisição de equipamento', 'Sala e equipamento', 'sala', 'reserva', 'requisição', 'material', 'Reserva de equipamento'].map(tipo),
+    ['Reserva de sala', 'Requisição de equipamento', 'Sala e equipamento', 'Reserva de sala', 'Reserva de sala', 'Requisição de equipamento', 'Requisição de equipamento', 'Requisição de equipamento']);
+});
+
+test('horário escrito por extenso, com «às» e «até»', () => {
+  const horas = (t) => { const c = lerFicha('p.txt', Buffer.from(`Horário: ${t}\n`)).campos; return `${c.hora_inicio}-${c.hora_fim}`; };
+  for (const t of ['9h30 às 12h', 'das 9h30 às 12h', '9h30 até às 12h', '9:30 a 12:00', '09:30–12:00']) assert.strictEqual(horas(t), '09:30-12:00', t);
+});
+
+test('XLSX: uma data com hora à tarde fica no próprio dia', () => {
+  const folha = (serie) => '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Data</t></is></c><c r="B1"><v>' + serie + '</v></c></row></sheetData></worksheet>';
+  const ler = (serie) => lerFicha('p.xlsx', escreverZip([{ nome: 'xl/workbook.xml', dados: '<workbook><sheets><sheet name="F" sheetId="1"/></sheets></workbook>' }, { nome: 'xl/worksheets/sheet1.xml', dados: folha(serie) }])).campos.data;
+  assert.deepStrictEqual([46408, 46408.375, 46408.75].map(ler), ['2027-01-21', '2027-01-21', '2027-01-21']);
+});
+
+test('ODT: dois parágrafos na mesma célula ficam separados por um espaço', () => {
+  const xml = '<x><table:table><table:table-row><table:table-cell><text:p>Observações</text:p></table:table-cell><table:table-cell><text:p>Mesas em U</text:p><text:p>Água para 40</text:p></table:table-cell></table:table-row></table:table></x>';
+  assert.strictEqual(lerFicha('f.odt', escreverZip([{ nome: 'content.xml', dados: xml }])).campos.observacoes, 'Mesas em U Água para 40');
+});
+
+test('PDF gravado por acrescento: valem os últimos valores, mesmo com um parêntesis solto no desenho da página', () => {
+  const campo = (n, nome, v) => `${n} 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Tx /T (${nome})${v ? ` /V (${v})` : ''} >>\nendobj\n`;
+  const acrescento = (valores) => Buffer.from(Object.entries(valores).map(([k, v], i) => campo(50 + i, k, v)).join('') + 'xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 60 /Prev 0 >>\nstartxref\n0\n%%EOF\n', 'latin1');
+  const solto = Buffer.from('90 0 obj\n<< /Length 22 >>\nstream\nBT (sem fecho \\) Tj ET (\nendstream\nendobj\n', 'latin1');
+  const primeira = { tipo_pedido: 'Reserva de sala', recurso: 'Sala Jardim', data: '21/01/2027', hora_inicio: '10:00', hora_fim: '12:00' };
+  const umaVez = Buffer.concat([fichaPdf(), solto, acrescento(primeira)]);
+  assert.deepStrictEqual(lerFicha('f.pdf', umaVez).campos, { tipo_pedido: 'Reserva de sala', recurso: 'Sala Jardim', data: '2027-01-21', hora_inicio: '10:00', hora_fim: '12:00' });
+  const duasVezes = Buffer.concat([umaVez, acrescento({ ...primeira, hora_inicio: '14:00', hora_fim: '16:00' })]);
+  const r = lerFicha('f.pdf', duasVezes);
+  assert.deepStrictEqual([r.campos.hora_inicio, r.campos.hora_fim, r.lido], ['14:00', '16:00', true]);
+});
+
+test('Word com as linhas opcionais apagadas: as dicas continuam a não ser respostas', () => {
+  const p = (t) => `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`;
+  const doc = `<w:document><w:body><w:tbl>${SO_OBRIGATORIOS.slice(0, 6).map(([a, b]) => `<w:tr><w:tc>${p(a)}</w:tc><w:tc>${p(b)}</w:tc></w:tr>`).join('')}</w:tbl>${DICAS.map(([r, d]) => p(`${r}: ${d}`)).join('')}</w:body></w:document>`;
+  const r = lerFicha('f.docx', escreverZip([{ nome: 'word/document.xml', dados: doc }]));
+  assert.deepStrictEqual([r.campos, r.avisos, r.lido], [LIDO_SO_OBRIGATORIOS, [], true]);
+});
+
+test('ODS: só conta a primeira folha, como no XLSX', () => {
+  const linha = (a, b) => `<table:table-row><table:table-cell office:value-type="string"><text:p>${a}</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>${b}</text:p></table:table-cell></table:table-row>`;
+  const xml = `<office:spreadsheet><table:table table:name="Pedido">${linha('Tipo de pedido', 'Reserva de sala')}${linha('Recurso', '')}</table:table><table:table table:name="Listas">${linha('Recurso', 'Lote')}</table:table></office:spreadsheet>`;
+  const r = lerFicha('f.ods', escreverZip([{ nome: 'content.xml', dados: xml }]));
+  assert.strictEqual(r.campos.recurso, undefined);
+  assert.ok(r.em_falta.includes('recurso'));
+});
+
+test('PDF com a ficha preenchida e uma em branco juntas: vale a preenchida', () => {
+  const campo = (n, nome, v) => `${n} 0 obj\n<< /FT /Tx /T (${nome})${v ? ` /V (${v})` : ''} >>\nendobj\n`;
+  const nomes = { tipo_pedido: 'Reserva de sala', recurso: 'Sala Jardim', data: '21/01/2027', hora_inicio: '10:00', hora_fim: '12:00' };
+  const gravacao = (copias) => copias.map((vals, k) => Object.keys(nomes).map((n, i) => campo(10 * (k + 1) + i, n, vals[n])).join('')).join('') + 'startxref\n0\n%%EOF\n';
+  const juntas = '%PDF-1.7\n' + gravacao([nomes, {}]);
+  assert.strictEqual(lerFicha('f.pdf', Buffer.from(juntas, 'latin1')).lido, true);
+  // numa gravação posterior, um campo apagado fica mesmo apagado
+  const apagado = lerFicha('f.pdf', Buffer.from(juntas + gravacao([{ ...nomes, recurso: '' }]), 'latin1'));
+  assert.deepStrictEqual(apagado.em_falta, ['recurso']);
+});
+
+test('PDF com os campos num fluxo de objetos sem compressão', () => {
+  const dentro = Object.entries({ tipo_pedido: 'Reserva de sala', recurso: 'Sala Jardim', data: '21/01/2027', hora_inicio: '10:00', hora_fim: '12:00' }).map(([n, v]) => `<< /FT /Tx /T (${n}) /V (${v}) >>`).join('\n');
+  const pdf = `%PDF-1.7\n5 0 obj\n<< /Type /ObjStm /N 5 /First 0 /Length ${dentro.length} >>\nstream\n${dentro}\nendstream\nendobj\nstartxref\n0\n%%EOF\n`;
+  assert.strictEqual(lerFicha('f.pdf', Buffer.from(pdf, 'latin1')).lido, true);
+});
+
 // ---------- rota HTTP ----------
 
 let base;
