@@ -6,7 +6,7 @@ Canvas app do Power Apps com os laboratórios da UC **Desenvolvimento de Aplica�
 |---|---|
 | App | `DAC2627_RGJCA` (Canvas, tablet/responsiva), versão **1.1.0** em `src/` |
 | Última exportação | Solução `DAC2627` 1.0.0.0, não gerida, 8/11/2026 (`_export/`) |
-| Ambiente | Ambiente de RICARDO GUILHERME DE JESUS CAEIRO DE ABREU 26103 (`94d3a652-b3a8-e2dd-9b54-025090fe6659`) |
+| Ambiente | Ambiente pessoal de desenvolvimento (`94d3a652-b3a8-e2dd-9b54-025090fe6659`) |
 | Ecrã inicial | `scrInicio` |
 | Dados | Dataverse `mcsft_cloudservice` (375 registos) e a API REST `jsonplaceholder.typicode.com` |
 | Manual | [Manual ABC · APP DAC2627](https://claude.ai/artifact/KBTUodvciyxM4pzJ9kdhxL) (parte H: este repositório) |
