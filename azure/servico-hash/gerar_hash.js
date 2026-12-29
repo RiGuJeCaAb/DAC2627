@@ -5,9 +5,11 @@
 const readline = require('node:readline');
 const pbkdf2 = require('./pbkdf2');
 
+const PERGUNTA = 'Password (15 a 128 caracteres): ';
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-rl._writeToOutput = (s) => { if (s.includes('Password')) process.stdout.write(s); };
-rl.question('Password (15 a 128 caracteres): ', (password) => {
+// Ao apagar uma letra, o Node volta a escrever a linha inteira, com a pergunta e o que já se escreveu: só passa a pergunta.
+rl._writeToOutput = (s) => { if (s.includes(PERGUNTA)) process.stdout.write(PERGUNTA); };
+rl.question(PERGUNTA, (password) => {
   rl.close();
   process.stdout.write('\n');
   const problema = pbkdf2.validarPassword(password);
